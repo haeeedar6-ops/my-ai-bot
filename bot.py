@@ -94,8 +94,8 @@ CAPABILITIES_MANIFESTO = """
    - ولحذف ملف: <github_delete path="مسار_الملف" commit="سبب الحذف"/>
    - إذا أرفق المستخدم ملف .zip أو عدة ملفات وطلب رفعها على GitHub، يقوم النظام برفع المشروع كاملاً بـ Commit ذري واحد، ويمكن التراجع عن آخر تعديل بكتابة «تراجع عن تعديل جيتهاب».
    - أمن الحسابات: حساب WEB_PASSWORD يأخذ GITHUB_TOKEN من السيرفر تلقائياً، وأي مستخدم آخر يربط توكنه الشخصي ومستودعه من الشات (`اربط جيتهاب ghp_XXXX مستودع username/repo`).
-2) 🧩 العقل الهجين المحسّن Ryn mix + الحارس الأمني ryn_guard (18/18):
-   - يدمج قوة Gemini و GPT-OSS 120B و Qwen3 و DeepSeek و Kimi K2 و Llama 4 و Codestral عبر LangGraph + Tree-sitter AST + Promptfoo + DSPy.
+2) 💻 وضع Ryn code:
+   - بيشغّل أقوى نموذج مجاني متاح (Gemini 4 و GPT-OSS 120B و Nemotron و Mistral و Codestral وغيرها بحسب المفاتيح المضافة) وبيتحوّل تلقائياً للنموذج التالي لما يخلص حدّ نموذج.
 3) 🎨 العقل البصري المستقل RYN Visual Brain:
    - توليد صور واقعية وتعديل الصور المرفقة مباشرة من المحادثة مع حفظ الهوية والملامح.
 4) 🕸️ قراءة الويب ويوتيوب والذاكرة المحلية على الجهاز وتوليد الملفات:
@@ -353,7 +353,6 @@ def review_answer(chat_id, question, answer):
 DEFAULT_PROVIDER = os.environ.get("DEFAULT_PROVIDER", "gemini").lower()
 PROVIDER_NAMES = {
     "gemini": "Gemini Auto",
-    "mix": "Ryn mix",
     "chatgpt": "GPT-OSS / ChatGPT",
     "llama": "Llama 4 / 3.3",
     "claude": "Claude",
@@ -457,7 +456,7 @@ def _backend_ready(b):
 
 
 def provider_ready(name):
-    return name in ("gemini", "mix") or any(_backend_ready(b) for b in PROVIDERS.get(name, {}).get("backends", []))
+    return name == "gemini" or any(_backend_ready(b) for b in PROVIDERS.get(name, {}).get("backends", []))
 
 
 def _text_only(contents):
@@ -1027,14 +1026,13 @@ def ollama_catalog(force=False):
 def _ask_model_core(chat_id, contents, deep=False, json_mode=False):
     """بيرجّع (الجواب، ملاحظة) مع دعم جميع النماذج المجانية (Gemini / Groq / OpenRouter / Codestral) والتبديل الذكي عند ضغط السيرفر."""
     prov = chat_provider.get(chat_id, DEFAULT_PROVIDER)
+    if prov in ("mix", "code"):   # Ryn code بيشتغل من الموقع (ryn_code.py)، مو من مزوّد محادثة
+        prov = "gemini"
     text_only = _text_only(contents)
 
     if not text_only and not (prov == "gemini" or prov.startswith("gemini:")):
         ans = ask_gemini(contents, deep=deep, json_mode=json_mode)
         return ans, f"(استخدمت Gemini لأن {_pname(prov)} ما بيقدر يقرأ صور/صوت)"
-
-    if prov == "mix":
-        return ask_mix(contents, deep=deep)
 
     if prov == "gemini" or prov.startswith("gemini:"):
         pref_m = prov[7:] if prov.startswith("gemini:") else None
@@ -1159,90 +1157,10 @@ def _ask_model_core(chat_id, contents, deep=False, json_mode=False):
     raise ValueError(f"الموديل {_pname(prov)} مو متاح.")
 
 
-# ============ Ryn mix: محرك Ryn mix المطور (مستوحى من gstack) ============
-MIX_SYSTEM = (
-    "أنت Ryn (من تطوير haydar_xe). وصلك سؤال المستخدم مع إجابات عدة موديلات ذكاء اصطناعي. "
-    "ادمجهم بجواب واحد نهائي، صحيح ومرتب ومختصر: خذ الأدق من كل إجابة، "
-    "وصحّح أي تناقض أو خطأ، وما تذكر أسماء الموديلات ولا إنك قارنت إجابات. "
-    "حافظ بالكامل على أي بلوكات <github_patch> أو <github_create> أو <github_delete> موجودة لتنفيذ تعديلات GitHub. "
-    "جاوب بلغة المستخدم، وإذا كتب عربي جاوب بلهجة شامية بسيطة. "
-    "إذا في معلومة مو متأكد منها قول هيك بصراحة وما تخترع."
-)
-
-
 def _redact_bot_secrets(text):
     if webapp is not None and hasattr(webapp, "redact_secrets"):
         return webapp.redact_secrets(text)
     return text or ""
-
-
-def _mix_members(deep, code=False):
-    members = [("Gemini", lambda c: ask_gemini(c, deep=False))]
-    if _groq_ready():
-        ids = groq_catalog()
-        gpt = "openai/gpt-oss-120b"
-        if not ids or gpt in ids:
-            members.append(("GPT-OSS", lambda c: _call_backend(GROQ_CHAT_BACKEND, c, False, False, models=[gpt])))
-        qw = sorted([i for i in ids if "qwen" in i.lower() and not any(x in i.lower() for x in _GROQ_SKIP)], reverse=True)
-        if qw:
-            members.append(("Qwen", lambda c, m=qw[0]: _call_backend(GROQ_CHAT_BACKEND, c, False, False, models=[m])))
-    if _or_key():
-        members.append(("DeepSeek", lambda c: ask_openai_compat("deepseek", c, deep=False)))
-    return members
-
-
-def ask_mix(contents, deep=False):
-    import concurrent.futures as cf
-    question = ""
-    for c in reversed(contents):
-        if c.role == "user":
-            question = "\n".join(p.text for p in c.parts if getattr(p, "text", None))
-            break
-    code_req = is_code_request(question)
-    if webapp is not None and hasattr(webapp, "mix_answer"):
-        try:
-            fix_req = bool(webapp._FIX_RE.search(question)) if hasattr(webapp, "_FIX_RE") else False
-            is_eng = webapp.is_mix_engineering_request(question) if hasattr(webapp, "is_mix_engineering_request") else (code_req or fix_req)
-            ans, note = webapp.mix_answer(
-                sys.modules[__name__], contents, _mix_members(deep, code=is_eng),
-                code=is_eng, fix=fix_req
-            )
-            ans = re.sub(r"\[\[MEM:\s*.+?\s*\]\]", "", ans or "").strip()
-            return _redact_bot_secrets(ans), f"({note})"
-        except Exception as e:
-            log.warning("Ryn mix (webapp engine) fallback: %s", _redact_bot_secrets(str(e)[:160]))
-    members = _mix_members(deep, code=code_req)
-    answers = {}
-    ex = cf.ThreadPoolExecutor(max_workers=max(1, len(members)))
-    futs = {ex.submit(fn, contents): name for name, fn in members}
-    try:
-        for f in cf.as_completed(futs, timeout=60 if code_req else 45):
-            name = futs[f]
-            try:
-                t = _redact_bot_secrets((f.result() or "").strip())
-                if t:
-                    answers[name] = t[:12000 if code_req else 6000]
-            except Exception as e:
-                log.warning("Ryn mix: %s فشل: %s", name, _redact_bot_secrets(str(e)[:160]))
-    except cf.TimeoutError:
-        log.warning("Ryn mix: خلصت المهلة، بكمّل بالأجوبة يلي وصلت")
-    ex.shutdown(wait=False)
-    if not answers:
-        raise ProviderError(502, "Ryn mix ← ولا موديل رد")
-    if len(answers) == 1:
-        name, only = next(iter(answers.items()))
-        return only, f"(Ryn mix: رد {name} بس، الباقي ما اشتغل)"
-    block = "\n\n".join(f"--- إجابة {i} ---\n{t}" for i, t in enumerate(answers.values(), 1))
-    prompt = f"سؤال المستخدم:\n{_redact_bot_secrets(question[:6000])}\n\n{block}\n\nاكتب الجواب النهائي المدموج فقط."
-    final = None
-    try:
-        final = ask_gemini([types.Content(role="user", parts=[types.Part(text=prompt)])],
-                           deep=False, system=MIX_SYSTEM)
-    except Exception as e:
-        log.warning("Ryn mix: الدمج فشل: %s", _redact_bot_secrets(str(e)[:160]))
-    if not final:
-        final = max(answers.values(), key=len)
-    return _redact_bot_secrets(final), "(Ryn mix: " + " + ".join(answers.keys()) + ")"
 
 
 def friendly_error(e):

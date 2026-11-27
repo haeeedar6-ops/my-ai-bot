@@ -30,7 +30,7 @@ python bot.py            # أو على Render:  gunicorn bot:app --workers 1 --t
 | `GROQ_VISION_MODELS` | موديلات رؤية Groq للمدقق البصري. الافتراضي `qwen/qwen3.8-27b` (llama-4 انسحب). |
 
 ## ذاكرة الجهاز لكل النماذج (الموقع كامل)
-- الذاكرة بتنخزّن **على جهازك** (`localStorage` بالمتصفح) وبتنقرا من الصفحة الرئيسية ومن `/ultra` نفسها، فكل النماذج (Gemini، GPT-OSS، Qwen، DeepSeek، Kimi، Ryn mix، والوكلاء الخمسة) بتستفيد منها.
+- الذاكرة بتنخزّن **على جهازك** (`localStorage` بالمتصفح) وبتنقرا من الصفحة الرئيسية ومن `/ultra` نفسها، فكل النماذج (Gemini، GPT-OSS، Qwen، DeepSeek، Kimi، Ryn code، والوكلاء الخمسة) بتستفيد منها.
 - مع كل طلب المتصفح بيبحث بالذاكرة (عربي مع تجذير، ترتيب حسب الصلة) وبيبعت الأنسب بس (حتى 12 معلومة)، والسيرفر ما بيخزّنها.
 - قول بالشات «تذكر أني...» أو «لا تنسى إنو...» وبتنحفظ فوراً. السعة حتى 800 معلومة، وما بتنحفظ الأسرار (مفاتيح/كلمات سر).
 - تصدير/استيراد ملف `.json` من لوحة الذاكرة (🧠) بالصفحتين.
@@ -79,3 +79,14 @@ python -m unittest discover -s tests
 - "Another round" requested during the final report now continues the meeting instead of being lost; session status is `running` while the meeting runs; stop during the report is respected.
 - The browser reconnects with `Last-Event-ID`, the server sends an explicit `end` event, and the page ignores duplicate events.
 - Device memory (facts the user stored on their own device) is attached per meeting, shown to all five agents and the final report; agents can never write to it.
+
+
+## Ryn code (بديل Ryn mix)
+
+وضع "Ryn code" بيشغّل **أقوى نموذج مجاني متوفّر له مفتاح**، وإذا خلص حدّو أو انضغط بيتحوّل تلقائياً للنموذج اللي بعدو.
+
+- الترتيب (من الأقوى للأضعف) معرّف بالقائمة `CANDIDATES` بأول ملف `ryn_code.py`؛ عدّلو متل ما بدك.
+- بالواجهة: زر عائم 💻 (بيظهر لما تختار Ryn code) بيفتح قائمة النماذج: اسم النموذج، شغّال/خلص الحد/مضغوط، وخط صغير بيوضّح وين وصل بالحد اليومي.
+- عدّاد الاستخدام **تقديري** من Ryn نفسو، وحدودو الافتراضية قابلة للتعديل: `RYN_CODE_LIMIT_<KEY>` (مثال: `RYN_CODE_LIMIT_GEMINI_4_CARBON=60`). لما المزوّد يرجّع 429 بنعتمد عليه فوراً.
+- الحالة بتنحفظ بـ `RYN_DATA_DIR/ryn_code_state.json` وبتتصفّر كل يوم (UTC).
+- نقطة الحالة: `GET /api/ryn-code/status`. الاختبارات: `tests/test_ryn_code.py` و`tests/test_ryn_code_flow.py`.
