@@ -49,17 +49,18 @@ class TestWebRoutesAndLiveGate(unittest.TestCase):
             r = self.client.get(dead_route, headers=h)
             self.assertEqual(r.status_code, 404, dead_route)
 
-    def test_mix_plan_is_dry_run(self):
-        h = self._authed()
-        r = self.client.post("/api/v2/mix/plan", json={"text": "اكتب دالة بايثون"}, headers=h)
+    def test_ryn_code_status_route(self):
+        r = self.client.get("/api/ryn-code/status", headers=self._authed())
         self.assertEqual(r.status_code, 200)
         d = r.get_json()
-        self.assertTrue(d["dry_run"])
-        self.assertEqual(d["intent"]["intent"], "code")
+        for k in ("models", "active", "all_exhausted", "missing_keys", "mode_on"):
+            self.assertIn(k, d)
+        self.assertFalse(d["mode_on"])
 
-    def test_mix_audit_ok(self):
-        r = self.client.get("/api/v2/mix/audit", headers=self._authed())
-        self.assertEqual(r.status_code, 200)
+    def test_mix_routes_are_gone(self):
+        h = self._authed()
+        for dead in ("/api/v2/mix/audit", "/api/mix-benchmark", "/api/mix-selftest"):
+            self.assertEqual(self.client.get(dead, headers=h).status_code, 404, dead)
 
     def test_dialects_route_honest(self):
         r = self.client.get("/api/v2/voice/dialects", headers=self._authed())
@@ -118,7 +119,7 @@ class TestWebRoutesAndLiveGate(unittest.TestCase):
 
     def test_unauthenticated_blocked(self):
         self.client.post("/api/logout", headers={"X-Requested-With": "astra"})
-        r = self.client.get("/api/v2/mix/audit")
+        r = self.client.get("/api/ryn-code/status")
         self.assertEqual(r.status_code, 401)
 
 

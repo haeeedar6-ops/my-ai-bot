@@ -45,7 +45,7 @@ class UiTranslation(unittest.TestCase):
             "__out.keys=Object.keys(rynUiText);"
             "__out.map=Object.fromEntries(__out.keys.map(k=>[k,rynTr(k)]));"
             "__out.model=rynTr('Gemini 3.8 Flash');"
-            "__out.ryn=rynTr('Ryn mix المحسّن');"
+            "__out.ryn=rynTr('Ryn code');"
             "__out.toast=rynTr('تخطّيت: fileX.pdf');"
             "__out.toast2=rynTr('فشل الرفع: 500 error');"
             "__out.untouched=rynTr('نص مو موجود بالقاموس');"
@@ -78,7 +78,7 @@ class UiTranslation(unittest.TestCase):
     def test_model_names_and_brand_are_not_translated(self):
         self.assertEqual(self.out["model"], "Gemini 3.8 Flash")
         self.assertIn("Ryn", self.out["ryn"])
-        self.assertIn("Enhanced Ryn mix", self.out["ryn"])
+        self.assertIn("Ryn code", self.out["ryn"])
 
     def test_prefix_toasts_translate_and_keep_variable_part(self):
         self.assertEqual(self.out["toast"], "Skipped: fileX.pdf")
