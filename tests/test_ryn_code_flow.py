@@ -164,6 +164,27 @@ class TestRynCodeFlow(unittest.TestCase):
         self.assertEqual(out.get("status"), "done", out)
         self.assertNotIn("كتابة اختبارات", self._all_text(TestRynCodeFlow.last_default_contents or []))
 
+    def test_custom_skills_only_in_code_mode_and_validated(self):
+        h = self._auth()
+        seen = []
+
+        class SpyRC:
+            def ask(self_, contents, **k):
+                seen.append(TestRynCodeFlow._all_text(contents))
+                return "تمام", "Ryn code · Gemini 4 Carbon"
+
+        mine = [{"name": "مهارتي", "text": "دايماً اكتب تعليقات"}, {"name": 5, "text": "bad"}]
+        self.client.post("/api/model", json={"id": "code"}, headers=h)
+        with mock.patch.object(self.webapp, "get_ryn_code", lambda b: SpyRC()):
+            out = self._chat(h, custom_skills=mine)
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertIn("دايماً اكتب تعليقات", seen[-1])
+        self.assertNotIn("bad", seen[-1])
+        self.client.post("/api/model", json={"id": "gemini"}, headers=h)
+        TestRynCodeFlow.last_default_contents = None
+        self._chat(h, custom_skills=mine)
+        self.assertNotIn("دايماً اكتب تعليقات", self._all_text(TestRynCodeFlow.last_default_contents or []))
+
     def test_switching_back_turns_code_mode_off(self):
         h = self._auth()
         self.client.post("/api/model", json={"id": "code"}, headers=h)

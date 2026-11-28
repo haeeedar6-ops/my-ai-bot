@@ -260,6 +260,35 @@ class TestSkills(unittest.TestCase):
             self.assertEqual(ryn_code.build_skills_prompt(bad), "")
 
 
+class TestCustomSkills(unittest.TestCase):
+    def test_custom_skill_included_with_name_and_text(self):
+        out = ryn_code.build_skills_prompt([], [{"name": "مراجع صارم", "text": "راجع كل سطر"}])
+        self.assertIn("مراجع صارم", out)
+        self.assertIn("راجع كل سطر", out)
+
+    def test_custom_mixed_with_builtin(self):
+        out = ryn_code.build_skills_prompt(["tests"], [{"name": "x", "text": "y"}])
+        self.assertIn("كتابة اختبارات", out)
+        self.assertIn("«x»", out)
+
+    def test_bad_custom_items_are_ignored(self):
+        bad = [None, 5, "x", {"name": 1, "text": "t"}, {"name": "n"}, {"name": "", "text": "t"}, {"name": "n", "text": "   "}]
+        self.assertEqual(ryn_code.build_skills_prompt([], bad), "")
+        self.assertEqual(ryn_code.build_skills_prompt([], "nope"), "")
+
+    def test_count_and_length_limits(self):
+        many = [{"name": "s%d" % i, "text": "t"} for i in range(9)]
+        self.assertEqual(len(ryn_code.clean_custom_skills(many)), ryn_code.CUSTOM_MAX_COUNT)
+        big = ryn_code.clean_custom_skills([{"name": "n", "text": "ب" * 50000}])
+        self.assertEqual(len(big[0][1]), ryn_code.CUSTOM_MAX_CHARS)
+        total = ryn_code.clean_custom_skills([{"name": "n%d" % i, "text": "a" * 7000} for i in range(5)])
+        self.assertLessEqual(sum(len(t) for _, t in total), ryn_code.CUSTOM_MAX_TOTAL)
+
+    def test_null_bytes_removed(self):
+        out = ryn_code.clean_custom_skills([{"name": "n", "text": "a\x00b"}])
+        self.assertEqual(out[0][1], "ab")
+
+
 class TestClassify(unittest.TestCase):
     def test_kinds(self):
         c = ryn_code.classify_error
