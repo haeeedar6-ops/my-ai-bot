@@ -42,7 +42,8 @@ class FakeBot:
         self._ready = set(extra) | ({"nvidia"} if nvidia else set())
         self.FREE_API_PROVIDERS = {slug: {"name": slug} for slug in (set(extra) | {"nvidia"})}
 
-    def make_config(self, *a, **k):
+    def make_config(self, deep=True, system=None, *a, **k):
+        self.last_system = system
         return {}
 
     def get_system_prompt(self):
@@ -70,6 +71,7 @@ class FakeBot:
         return {"name": "NVIDIA NIM", "base": "x", "key_env": "NVIDIA_API_KEY"}
 
     def _call_backend(self, be, contents, deep, json_mode, models=None, out=None):
+        self.last_backend = be
         m = models[0]
         self.calls.append(m)
         beh = self.behavior.get(m)
@@ -287,6 +289,26 @@ class TestCustomSkills(unittest.TestCase):
     def test_null_bytes_removed(self):
         out = ryn_code.clean_custom_skills([{"name": "n", "text": "a\x00b"}])
         self.assertEqual(out[0][1], "ab")
+
+
+class TestSystemExtra(Base):
+    def test_gemini_gets_extra_after_base_system_prompt(self):
+        self.rc.ask(contents(), system_extra="EXTRA-PLAYBOOK")
+        self.assertTrue(self.bot.last_system.startswith("sys"))
+        self.assertTrue(self.bot.last_system.endswith("EXTRA-PLAYBOOK"))
+
+    def test_no_extra_keeps_system_unchanged(self):
+        self.rc.ask(contents())
+        self.assertEqual(self.bot.last_system, "sys")
+
+    def test_openai_compatible_backends_get_extra(self):
+        bot = FakeBot(gemini=False, groq=True, openrouter=True, nvidia=True, extra=("sambanova",))
+        for slug_kind, key in (("groq", "gptoss_120b"), ("or", "nemotron_ultra_550b_or"), ("freeapi", "sn_deepseek_v31")):
+            rc = ryn_code.RynCode(bot, storage_path=os.path.join(self.tmp, key + ".json"))
+            cand = next(c for c in ryn_code.CANDIDATES if c[0] == key)
+            rc._call(cand, contents(), True, "EXTRA-X")
+            self.assertTrue(bot.last_backend["system"].endswith("EXTRA-X"), key)
+            self.assertIn("code", bot.last_backend["system"])
 
 
 class TestClassify(unittest.TestCase):

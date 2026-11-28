@@ -100,7 +100,7 @@ class TestRynCodeFlow(unittest.TestCase):
         self.assertTrue(self.client.get("/api/ryn-code/status", headers=h).get_json()["mode_on"])
 
         class FakeRC:
-            def ask(self_, contents, deep=True, progress=None, text_only=True):
+            def ask(self_, contents, deep=True, progress=None, text_only=True, **k):
                 TestRynCodeFlow.calls.append(text_only)
                 return "```python\nprint('hi')\n```\nتمام", "Ryn code · Gemini 4 Carbon"
 
@@ -136,6 +136,38 @@ class TestRynCodeFlow(unittest.TestCase):
                 time.sleep(0.1)
         self.assertEqual(out.get("status"), "done", out)
         self.assertIn("جواب افتراضي", str(out))
+
+    def test_code_request_goes_through_engineer_pipeline(self):
+        h = self._auth()
+        self.client.post("/api/model", json={"id": "code"}, headers=h)
+        extras = []
+
+        class PipeRC:
+            def ask(self_, contents, deep=True, progress=None, text_only=True, system_extra="", **k):
+                extras.append(system_extra)
+                return "```python\nimport os\n\ndef f():\n    return 1\n```", "Ryn code · Gemini 4 Carbon"
+
+        with mock.patch.object(self.webapp, "get_ryn_code", lambda b: PipeRC()):
+            out = self._chat(h, message="اكتب دالة بايثون بسيطة")
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertIn("senior software engineer", extras[0])
+        self.assertIn("فحص Ryn code", str(out))
+
+    def test_plain_chat_in_code_mode_skips_the_pipeline(self):
+        h = self._auth()
+        self.client.post("/api/model", json={"id": "code"}, headers=h)
+        extras = []
+
+        class ChatRC:
+            def ask(self_, contents, deep=True, progress=None, text_only=True, system_extra="", **k):
+                extras.append(system_extra)
+                return "أهلين!", "Ryn code · Gemini 4 Carbon"
+
+        with mock.patch.object(self.webapp, "get_ryn_code", lambda b: ChatRC()):
+            out = self._chat(h, message="هاي كيفك")
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertEqual(extras, [""])
+        self.assertNotIn("فحص Ryn code", str(out))
 
     def test_skills_route_lists_catalog(self):
         h = self._auth()
