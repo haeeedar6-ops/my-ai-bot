@@ -938,6 +938,16 @@ FREE_API_PROVIDERS = {
             ("minimax-m2.7", "MiniMax M2.7 (LLM7)"),
         ),
     },
+    "sambanova": {
+        "name": "SambaNova Cloud",
+        "key_env": "SAMBANOVA_API_KEY",
+        "base": "https://api.sambanova.ai/v1",
+        "models": (
+            ("DeepSeek-V3.1", "DeepSeek V3.1 (SambaNova)"),
+            ("gpt-oss-120b", "GPT-OSS 120B (SambaNova)"),
+            ("Meta-Llama-3.3-70B-Instruct", "Llama 3.3 70B (SambaNova)"),
+        ),
+    },
     "cohere": {
         "name": "Cohere",
         "key_env": "COHERE_API_KEY",

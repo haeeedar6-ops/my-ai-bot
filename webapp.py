@@ -35,7 +35,7 @@ except Exception as _e:  # اختياري: الموقع بيشتغل بدونه�
     filegen = None
     print(f'filegen.py غير متاح: {_e}')
 
-from ryn_code import get_ryn_code  # وضع Ryn code: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف
+from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف
 
 log = logging.getLogger("web")
 WEB_ID = "web"                 # محادثة الموقع (نفس المحادثة من أي جهاز)
@@ -579,6 +579,25 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 .rc-sub{font-size:10.5px;color:var(--sub);direction:rtl}
 .rc-foot,.rc-empty{display:block;font-size:11px;color:var(--sub);text-align:center;margin-top:6px}
 
+/* ===== الدرج: بلوك تخصيص + مشاعر فوق، والمحادثات تحتو ===== */
+#drawer .dquick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
+#drawer .dquick button,#app #drawer .dquick #memBtn{display:flex;align-items:center;justify-content:center;gap:5px;padding:11px 8px;border-radius:14px;
+ border:1px solid var(--line,rgba(255,255,255,.12));background:var(--surf,rgba(255,255,255,.05));color:var(--txt);font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:none}
+#drawer .dquick button:hover,#app #drawer .dquick #memBtn:hover{border-color:rgba(var(--g-rgb),.6);background:rgba(var(--g-rgb),.1);color:var(--txt);box-shadow:none}
+#drawer .dquick #memBtn.off{color:var(--sub)}
+#drawer .dquick #memCnt{font-size:11px;color:var(--sub);background:rgba(255,255,255,.08);border-radius:999px;padding:0 7px}
+#drawer .dsec{font-size:12px;color:var(--sub);margin:2px 4px 6px}
+/* ===== مهارات Ryn code داخل نافذة التخصيص ===== */
+#skillsBox{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.skill{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.12));background:rgba(255,255,255,.03);cursor:pointer;text-align:right;color:var(--txt);width:100%}
+.skill i{flex:none;width:18px;height:18px;border-radius:6px;border:1.5px solid var(--sub);margin-top:1px;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;color:#06210f}
+.skill.on{border-color:rgba(var(--g-rgb),.7);background:rgba(var(--g-rgb),.1)}
+.skill.on i{background:var(--g);border-color:var(--g)}
+.skill b{display:block;font-size:13px}
+.skill small{display:block;font-size:11px;color:var(--sub);margin-top:2px}
+#rcFab{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#rcFab.dragging{cursor:grabbing;opacity:.9;box-shadow:0 8px 26px rgba(0,0,0,.55),0 0 18px rgba(var(--g-rgb),.4)}
+
 /* ===== نافذة حدود النماذج وفحص النظام (#quotaModal) ===== */
 #quotaModal,#agentModal{position:fixed;inset:0;background:rgba(4,5,18,.86);backdrop-filter:blur(7px);z-index:68;
  display:flex;align-items:center;justify-content:center;padding:14px}
@@ -961,9 +980,6 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
     <circle cx="96.8" cy="23.2" r="4.4" fill="#a78bfa"/><circle cx="96.8" cy="96.8" r="4.4" fill="#34d399"/>
     <circle cx="23.2" cy="96.8" r="4.4" fill="#38bdf8"/><circle cx="23.2" cy="23.2" r="4.4" fill="#fb923c"/>
    </g>
-   <rect x="31" y="97" width="58" height="21" rx="5" fill="#0d0f2e" stroke="#facc15" stroke-width="2"/>
-   <text x="60" y="112.5" text-anchor="middle" font-size="13.5" font-weight="800" fill="#facc15" font-family="system-ui,Segoe UI,Arial,sans-serif">Ryn</text>
-   <circle cx="29" cy="108" r="4.4" fill="#14163a" stroke="#facc15" stroke-width="1.8"/><circle cx="91" cy="108" r="4.4" fill="#14163a" stroke="#facc15" stroke-width="1.8"/>
   </g>
  </g>
 </svg>
@@ -983,7 +999,6 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
     <div id="say"></div>
     <div class="toprow">
       <div id="mname" title="تبديل الموديل">Gemini</div>
-      <button id="memBtn" type="button" title="ملف التخصيص وذاكرة الجهاز">🧠 ذاكرتي <span id="memCnt">0</span></button>
     </div>
   </div>
 
@@ -1025,7 +1040,12 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
 
   <div id="scrim" hidden></div>
   <aside class="drawer" id="drawer" aria-label="المحادثات السابقة">
-    <div class="dh"><b>المحادثات</b><button id="dClose" aria-label="إغلاق">✕</button></div>
+    <div class="dh"><b>القائمة</b><button id="dClose" aria-label="إغلاق">✕</button></div>
+    <div class="dquick">
+      <button id="memBtn" type="button" title="تخصيص: ذاكرة ومهارات Ryn code">🎛️ تخصيص <span id="memCnt">0</span></button>
+      <button id="mEmo" type="button">💗 المشاعر: طافي</button>
+    </div>
+    <div class="dsec">💬 المحادثات</div>
     <button class="dnew" id="dNew">＋ محادثة جديدة</button>
     <div class="dsearch" id="dSearchBox">
       <i>🔍</i>
@@ -1048,10 +1068,8 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
     </div>
     <button id="mNew">✨ محادثة جديدة</button>
     <button id="mVoiceStudio">🗣️ اختيار الصوت العربي (نبرة الكلمات)</button>
-    <button id="mMem">🧠 ملف التخصيص والذاكرة</button>
     <button id="mFix">🐞 تصحيح كود</button>
     <button id="mAdl">⬇️ تنزيل الكود تلقائياً: شغّال</button>
-    <button id="mEmo">💗 وضع المشاعر: طافي</button>
     <button id="mSfx">🔊 الأصوات المستقبلية: شغّالة</button>
     <button id="mAbout">ℹ️ عن __APP_NAME__</button>
     <button id="mFile">📎 حذف الملف المرفق</button>
@@ -1111,7 +1129,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
 
 <div id="memModal" hidden>
   <div class="mbox">
-    <div class="mh"><span>🧠 ملف التخصيص وذاكرة جهازك المحلية</span><button id="memClose" aria-label="إغلاق">✕</button></div>
+    <div class="mh"><span>🎛️ تخصيص: ذاكرة جهازك ومهارات Ryn code</span><button id="memClose" aria-label="إغلاق">✕</button></div>
     <div class="mbody">
       <div class="msec" style="background:rgba(0,255,157,.07);border:1px solid rgba(0,255,157,.28);border-radius:12px;padding:8px 10px">
         <label><span>🟢 Memory is local — الذاكرة محلية على جهازك فقط</span><input type="checkbox" id="memOn" checked style="width:18px;height:18px;accent-color:var(--g)"></label>
@@ -1140,6 +1158,13 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
           <button type="button" id="memImportBtn">📂 رفع ملف من الهاتف</button>
         </div>
         <input type="file" id="memFileInp" hidden accept=".json,application/json">
+      </div>
+    </div>
+    <div class="mbody" style="padding-top:0">
+      <div class="msec" id="skillsSec">
+        <label>🧩 مهارات Ryn code</label>
+        <small>بتشتغل بس لما تختار نموذج Ryn code. فعّل اللي بدك ياه وبيلتزم فيه بكل جواب.</small>
+        <div id="skillsBox"><small>جاري التحميل...</small></div>
       </div>
     </div>
     <button type="button" class="msave" id="memSave">حفظ التخصيص على الجهاز ✅</button>
@@ -1420,18 +1445,18 @@ function openMemModal(){
   $('#memName').value=mem.name||'';
   $('#memCustom').value=mem.custom||'';
   updateMemUI();
+  try{renderSkills()}catch(e){}
   $('#memModal').hidden=false;
 }
 function closeMemModal(){$('#memModal').hidden=true}
 $('#memBtn').onclick=openMemModal;
 if(window.RynMem)window.RynMem.onChange(()=>{try{loadMem()}catch(_e){}});
-$('#mMem').onclick=openMemModal;
 function showAbout(e){if(e)e.preventDefault();$('#menu').hidden=true;$('#aboutModal').hidden=false}
 $('#mAbout').onclick=showAbout;$('#loginAbout').onclick=showAbout;
 $('#aboutClose').onclick=()=>{$('#aboutModal').hidden=true};
 $('#aboutModal').onclick=e=>{if(e.target===$('#aboutModal'))$('#aboutModal').hidden=true};
 let emo=false;try{emo=localStorage.getItem('ryn_emo')==='1'}catch(e){}
-function paintEmo(){$('#mEmo').textContent=emo?'💗 وضع المشاعر: شغّال':'💗 وضع المشاعر: طافي'}
+function paintEmo(){$('#mEmo').textContent=emo?'💗 المشاعر: شغّال':'💗 المشاعر: طافي'}
 paintEmo();
 $('#mEmo').onclick=()=>{emo=!emo;try{localStorage.setItem('ryn_emo',emo?'1':'0')}catch(e){}paintEmo();$('#menu').hidden=true;toast(emo?'💗 صار عندي مشاعر هلق':'تم إيقاف وضع المشاعر');if(emo){setMood('happy',4500);say('😄 يلا نحكي!')}else setMood('neutral')};
 $('#memClose').onclick=closeMemModal;
@@ -2503,7 +2528,7 @@ async function send(){
     let r=null,d=null;
     for(let postTry=0;postTry<3&&!aborted;postTry++){
       try{
-        r=await api(isImg?'/api/image':'/api/chat',{method:'POST',body:JSON.stringify(isImg?{prompt:text}:{message:text,conversation_id:store.cur,history:hist,memory:selectRelevantMemoryForRequest(text),emo:emo})});
+        r=await api(isImg?'/api/image':'/api/chat',{method:'POST',body:JSON.stringify(isImg?{prompt:text}:{message:text,conversation_id:store.cur,history:hist,memory:selectRelevantMemoryForRequest(text),emo:emo,skills:(current==='code'?rynSkillsSelected():[])})});
         d=await r.json();
         break;
       }catch(postErr){
@@ -2712,7 +2737,6 @@ async function setModel(id){
     const r=await api('/api/model',{method:'POST',body:JSON.stringify({id})});const d=await r.json();
     if(!r.ok){toast(d.error||'ما انبدّل');loadModels();return}
     current=id;$('#mname').textContent=label(id);drawFloating();setPh();applyFx(id);
-    M().push({role:'sys',text:'تم تفعيل: '+label(id)+' ✅'});render();saveStore();
     sfx.switchModel();setBot('happy',1200);say('تمام! صرت '+label(id));
   }catch(x){}
 }
@@ -2918,11 +2942,75 @@ function updateRcFab(){
   const fab=$('#rcFab');if(!fab)return;
   const on=(current==='code');
   fab.hidden=!on;
+  if(on)rcRestorePos();
   if(rcTimer){clearInterval(rcTimer);rcTimer=null}
   if(on){rcLoad();rcTimer=setInterval(()=>{if(!document.hidden)rcLoad()},45000)}
   else{const p=$('#rcPanel');if(p)p.hidden=true}
 }
-if($('#rcFab'))$('#rcFab').onclick=e=>{e.stopPropagation();openRcPanel()};
+/* سحب وإفلات الزر العائم: بيتذكّر مكانو، والضغطة العادية بتفتح القائمة */
+function rcPlace(fx,fy){
+  const fab=$('#rcFab'),h=fab&&fab.offsetParent;if(!fab||!h)return;
+  const W=h.clientWidth,H=h.clientHeight,w=fab.offsetWidth||46,hh=fab.offsetHeight||46;
+  fab.style.left=Math.min(Math.max(0,fx*W),Math.max(0,W-w))+'px';
+  fab.style.top=Math.min(Math.max(0,fy*H),Math.max(0,H-hh))+'px';
+  fab.style.bottom='auto';fab.style.right='auto';
+}
+function rcRestorePos(){try{const p=JSON.parse(localStorage.getItem('ryn_rc_pos')||'null');if(p&&typeof p.x==='number'&&typeof p.y==='number')rcPlace(p.x,p.y)}catch(e){}}
+(function(){
+  const fab=$('#rcFab');if(!fab)return;
+  let drag=null;
+  fab.addEventListener('pointerdown',e=>{
+    const h=fab.offsetParent;if(!h)return;
+    const hr=h.getBoundingClientRect(),r=fab.getBoundingClientRect();
+    drag={sx:e.clientX,sy:e.clientY,ox:r.left-hr.left,oy:r.top-hr.top,moved:false,id:e.pointerId};
+    try{fab.setPointerCapture(e.pointerId)}catch(_){}
+  });
+  fab.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
+    if(!drag.moved&&Math.hypot(dx,dy)<7)return;
+    drag.moved=true;fab.classList.add('dragging');
+    const h=fab.offsetParent,W=h.clientWidth,H=h.clientHeight,w=fab.offsetWidth,hh=fab.offsetHeight;
+    fab.style.left=Math.min(Math.max(0,drag.ox+dx),Math.max(0,W-w))+'px';
+    fab.style.top=Math.min(Math.max(0,drag.oy+dy),Math.max(0,H-hh))+'px';
+    fab.style.bottom='auto';fab.style.right='auto';
+    e.preventDefault();
+  });
+  fab.addEventListener('pointerup',e=>{
+    if(!drag)return;const d=drag;drag=null;fab.classList.remove('dragging');
+    try{fab.releasePointerCapture(d.id)}catch(_){}
+    if(d.moved){
+      const h=fab.offsetParent;
+      try{localStorage.setItem('ryn_rc_pos',JSON.stringify({x:parseFloat(fab.style.left)/h.clientWidth,y:parseFloat(fab.style.top)/h.clientHeight}))}catch(_){}
+    }else openRcPanel();
+  });
+  fab.addEventListener('pointercancel',()=>{drag=null;fab.classList.remove('dragging')});
+  fab.addEventListener('click',e=>e.stopPropagation());
+  window.addEventListener('resize',()=>{if(!fab.hidden)rcRestorePos()});
+})();
+/* ===== مهارات Ryn code (تخصيص): بتنحفظ على الجهاز وبتشتغل بس بوضع Ryn code ===== */
+var rynSkillIds=[],rynSkillCatalog=null;
+try{const v=JSON.parse(localStorage.getItem('ryn_skills')||'[]');if(Array.isArray(v))rynSkillIds=v.filter(x=>typeof x==='string')}catch(e){}
+function rynSkillsSelected(){return rynSkillIds.slice(0,8)}
+async function renderSkills(){
+  const box=$('#skillsBox');if(!box)return;
+  if(!rynSkillCatalog){
+    try{const r=await api('/api/ryn-code/skills');if(r.ok){const d=await r.json();rynSkillCatalog=d.skills||[]}}catch(e){}
+  }
+  if(!rynSkillCatalog||!rynSkillCatalog.length){box.innerHTML='<small>ما قدرت أجيب قائمة المهارات هلق.</small>';return}
+  rynSkillIds=rynSkillIds.filter(id=>rynSkillCatalog.some(s=>s.id===id));
+  box.innerHTML=rynSkillCatalog.map(s=>{
+    const on=rynSkillIds.indexOf(s.id)>=0;
+    return '<button type="button" class="skill'+(on?' on':'')+'" data-sk="'+esc(s.id)+'"><i>'+(on?'✓':'')+'</i><span><b>'+esc(s.emoji)+' '+esc(s.label)+'</b><small>'+esc(s.desc)+'</small></span></button>';
+  }).join('');
+}
+if($('#skillsBox'))$('#skillsBox').addEventListener('click',e=>{
+  const b=e.target.closest('.skill');if(!b)return;
+  const id=b.dataset.sk,i=rynSkillIds.indexOf(id);
+  if(i>=0)rynSkillIds.splice(i,1);else rynSkillIds.push(id);
+  try{localStorage.setItem('ryn_skills',JSON.stringify(rynSkillIds))}catch(_){}
+  renderSkills();
+});
 if($('#rcClose'))$('#rcClose').onclick=()=>{$('#rcPanel').hidden=true};
 if($('#rcPanel'))$('#rcPanel').onclick=e=>{if(e.target===$('#rcPanel'))$('#rcPanel').hidden=true};
 
@@ -2931,17 +3019,16 @@ let rynUiLang=localStorage.getItem('ryn_ui_lang')||'ar';
 const rynUiText={
  '✨ محادثة جديدة':['✨ New chat','✨ محادثة جديدة'],
  '🗣️ اختيار الصوت العربي (نبرة الكلمات)':['🗣️ Voice settings','🗣️ اختيار الصوت العربي (نبرة الكلمات)'],
- '🧠 ملف التخصيص والذاكرة':['🧠 Personalization & memory','🧠 ملف التخصيص والذاكرة'],
- '🐞 تصحيح كود':['🐞 Fix code','🐞 تصحيح كود'],
+  '🐞 تصحيح كود':['🐞 Fix code','🐞 تصحيح كود'],
  '⬇️ تنزيل الكود تلقائياً: شغّال':['⬇️ Auto-download code: On','⬇️ تنزيل الكود تلقائياً: شغّال'],
- '💗 وضع المشاعر: طافي':['💗 Emotion mode: Off','💗 وضع المشاعر: طافي'],
+ '💗 المشاعر: طافي':['💗 Emotions: Off','💗 المشاعر: طافي'],'💗 المشاعر: شغّال':['💗 Emotions: On','💗 المشاعر: شغّال'],'💬 المحادثات':['💬 Chats','💬 المحادثات'],'القائمة':['Menu','القائمة'],'🧩 مهارات Ryn code':['🧩 Ryn code skills','🧩 مهارات Ryn code'],
  '🔊 الأصوات المستقبلية: شغّالة':['🔊 Futuristic sounds: On','🔊 الأصوات المستقبلية: شغّالة'],
  'ℹ️ عن __APP_NAME__':['ℹ️ About __APP_NAME__','ℹ️ عن __APP_NAME__'],
  '🤖 RYN Ultra · فريق الذكاء الاصطناعي':['🤖 RYN Ultra · AI team','🤖 RYN Ultra · فريق الذكاء الاصطناعي'],
  '📎 حذف الملف المرفق':['📎 Remove attachment','📎 حذف الملف المرفق'],
  '🚪 تسجيل خروج':['🚪 Sign out','🚪 تسجيل خروج'],
  'اكتب رسالة...':['Write a message...','اكتب رسالة...'],
- 'ذاكرتي':['My memory','ذاكرتي'],
+ 'تخصيص':['Customize','تخصيص'],
  'المحادثات السابقة':['Chat history','المحادثات السابقة'],
  'تبديل الموديل':['Switch model','تبديل الموديل'],
  'المحادثات':['Chats','المحادثات'],
@@ -2958,7 +3045,7 @@ const rynUiText={
  'اشترك · تواصل':['Subscribe · Contact','اشترك · تواصل'],
  'تابعني ←':['Follow me →','تابعني ←'],
  '💾 حفظ الصورة':['💾 Save image','💾 حفظ الصورة'],
- '🧠 ملف التخصيص وذاكرة جهازك المحلية':['🧠 Personalization & local memory','🧠 ملف التخصيص وذاكرة جهازك المحلية'],
+ '🎛️ تخصيص: ذاكرة جهازك ومهارات Ryn code':['🎛️ Customize: device memory & Ryn code skills','🎛️ تخصيص: ذاكرة جهازك ومهارات Ryn code'],
  '👤 اسمك وملف تخصيصك':['👤 Your name & profile','👤 اسمك وملف تخصيصك'],
  '📌 ذكريات محفوظة على هاتفك':['📌 Memories saved on your phone','📌 ذكريات محفوظة على هاتفك'],
  '💾 تنزيل الملف للهاتف':['💾 Download memory file','💾 تنزيل الملف للهاتف'],
@@ -3041,7 +3128,7 @@ const rynObs=new MutationObserver(()=>{
 {const r0=document.body||document.getElementById('app');if(r0)rynObs.observe(r0,{childList:true,subtree:true,characterData:true})}
 function applyRynUiLanguage(){const en=rynUiLang==='en';document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl';document.title=en?'RYN · AI Assistant':'RYN · مساعد ذكي';const btn=document.getElementById('langBtn');if(btn){btn.textContent=en?'🌐 العربية':'🌐 English';btn.title=en?'Switch to Arabic':'التبديل إلى الإنجليزية'};const inp=document.getElementById('inp');if(inp)inp.placeholder=en?'Write a message...':'اكتب رسالة...';
  rynApplyDom();
-const mem=document.getElementById('memBtn');if(mem&&mem.childNodes.length){const first=mem.childNodes[0];if(first.nodeType===Node.TEXT_NODE)first.nodeValue=en?'🧠 My memory ':'🧠 ذاكرتي '}
+const mem=document.getElementById('memBtn');if(mem&&mem.childNodes.length){const first=mem.childNodes[0];if(first.nodeType===Node.TEXT_NODE)first.nodeValue=en?'🎛️ Customize ':'🎛️ تخصيص '}
 }
 if(document.getElementById('langBtn'))document.getElementById('langBtn').onclick=()=>{rynUiLang=rynUiLang==='ar'?'en':'ar';try{localStorage.setItem('ryn_ui_lang',rynUiLang);localStorage.setItem('ryn_ultra_lang',rynUiLang)}catch(e){}applyRynUiLanguage();toast(rynUiLang==='en'?'English interface enabled':'تم تفعيل الواجهة العربية')};
 applyRynUiLanguage();
@@ -4155,6 +4242,7 @@ def describe(mid, ready=True, model=""):
                 "siliconflow": "SiliconFlow مجاني",
                 "llm7": "LLM7.io مجاني",
                 "cohere": "Cohere مجاني",
+                "sambanova": "SambaNova Cloud مجاني",
             }
             pname = prov_names.get(slug, slug)
             if "coder" in m_id or "codestral" in m_id or "code" in m_id:
@@ -4917,7 +5005,7 @@ def register(app, b):
         """قائمة شاملة بجميع النماذج المجانية المتاحة (Gemini + Ryn code + Groq LPU + OpenRouter Free + Codestral)."""
         opts = [
             {"id": "img:flux", "label": "RYN Visual Brain 🎨", "desc": describe("img:flux", ready=image_ready())},
-            {"id": "code", "label": "Ryn code 💻 (أقوى نموذج متاح)", "desc": describe("code")},
+            {"id": "code", "label": "Ryn code 💻", "desc": describe("code")},
             {"id": "gemini", "label": "Gemini Auto ⚡", "desc": describe("gemini")},
             {"id": "gemini:gemini-4-carbon", "label": "Gemini 4 Carbon", "desc": describe("gemini:gemini-4-carbon")},
             {"id": "gemini:gemini-4-argon", "label": "Gemini 4 Argon", "desc": describe("gemini:gemini-4-argon")},
@@ -4985,7 +5073,7 @@ def register(app, b):
                     _add_opt("or:" + dyn_id, clean_lbl, dyn_id)
             except Exception:
                 _ = None
-        # 4) كل مزوّدي الـ API المجانيين الإضافيين (Mistral / NVIDIA NIM / Z AI / HuggingFace / Cloudflare / Kilo / OVH / Ollama / Aion / ModelScope / SiliconFlow / LLM7 / Cohere)
+        # 4) كل مزوّدي الـ API المجانيين الإضافيين (Mistral / NVIDIA NIM / Z AI / HuggingFace / Cloudflare / Kilo / OVH / Ollama / Aion / ModelScope / SiliconFlow / LLM7 / Cohere / SambaNova)
         try:
             for slug, cfg in getattr(b, "FREE_API_PROVIDERS", {}).items():
                 if hasattr(b, "free_api_ready") and b.free_api_ready(slug):
@@ -5427,6 +5515,8 @@ def register(app, b):
         emo_on = data.get("emo") is True
         if emo_on:
             mem_prompt = EMO_PROMPT + mem_prompt
+        if wm()["code"]:   # مهارات تخصيص: بس بوضع Ryn code (بتتحقق من القائمة المسموحة)
+            mem_prompt = build_skills_prompt(data.get("skills")) + mem_prompt
         if str(data.get("modality") or "") == "voice":
             mem_prompt = (
                 "\n[وضع المحادثة الصوتية الحية (Live Voice): جاوب بأسلوب كلام منطوق طبيعي وسلس جداً كأنك عم تحكي صوتياً وجهاً لوجه مع صديقك. "
@@ -5957,6 +6047,13 @@ def register(app, b):
             prompt=ver.final_prompt_en,
             text="تم الرجوع إلى النسخة المطلوبة ⏪🎨",
         )
+
+    @app.get("/api/ryn-code/skills")
+    def api_ryn_code_skills():
+        bad = guard()
+        if bad:
+            return bad
+        return jsonify(skills=skills_catalog())
 
     @app.get("/api/ryn-code/status")
     def api_ryn_code_status():

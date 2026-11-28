@@ -19,39 +19,55 @@ from typing import Any, Dict, List, Optional, Tuple
 
 log = logging.getLogger("ryn.code")
 
-# ترتيب السلسلة = الأقوى أولاً. (المفتاح، الاسم، المزوّد، النوع، المرجع، الحد اليومي التقديري)
-# kind: gemini | groq | or | freeapi | codestral
+# ترتيب السلسلة = الأقوى أولاً. (المفتاح، الاسم، المزوّد، النوع، المرجع، الحد اليومي التقديري، المجموعة المشتركة)
+# kind: gemini | groq | or | freeapi:<slug> | codestral
+# "المجموعة المشتركة": نماذج بتتقاسم حد واحد عند المزوّد (مثلاً كل نماذج OpenRouter المجانية = 50 طلب باليوم،
+# وكل نماذج Cloudflare = 10,000 Neurons باليوم)، فبتنحسب سوا وبتنحظر سوا لما يخلص الحد.
+# المزودين الجدد (SambaNova وCloudflare وCohere) مأخودين من قائمة awesome-free-llm-apis (تحقق 18 تشرين الأول 2026).
 # الترتيب مبني على حجم النموذج وتخصصه، مو على اختبار أداء. بدّلو من هون إذا بتحب.
-CANDIDATES: Tuple[Tuple[str, str, str, str, str, int], ...] = (
-    ("gemini_4_carbon", "Gemini 4 Carbon", "Google Gemini", "gemini", "gemini-4-carbon", 100),
-    ("gemini_4_argon", "Gemini 4 Argon", "Google Gemini", "gemini", "gemini-4-argon", 100),
-    ("gemini_4_neon", "Gemini 4 Neon", "Google Gemini", "gemini", "gemini-4-neon", 100),
-    ("gptoss_120b", "GPT-OSS 120B", "Groq", "groq", "openai/gpt-oss-120b", 100),
+CANDIDATES: Tuple[Tuple[str, str, str, str, str, int, str], ...] = (
+    ("gemini_4_carbon", "Gemini 4 Carbon", "Google Gemini", "gemini", "gemini-4-carbon", 100, ""),
+    ("gemini_4_argon", "Gemini 4 Argon", "Google Gemini", "gemini", "gemini-4-argon", 100, ""),
+    ("gemini_4_neon", "Gemini 4 Neon", "Google Gemini", "gemini", "gemini-4-neon", 100, ""),
+    ("gptoss_120b", "GPT-OSS 120B", "Groq", "groq", "openai/gpt-oss-120b", 100, ""),
     ("nemotron_ultra_550b_or", "Nemotron 3 Ultra 550B", "OpenRouter", "or",
-     "nvidia/nemotron-3-ultra-550b-a55b:free", 50),
+     "nvidia/nemotron-3-ultra-550b-a55b:free", 50, "openrouter"),
     ("nemotron_ultra_550b_nv", "Nemotron 3 Ultra 550B", "NVIDIA NIM", "freeapi:nvidia",
-     "nvidia/nemotron-3-ultra-550b-a55b", 100),
-    ("mistral_large", "Mistral Large", "Mistral", "freeapi:mistral", "mistral-large-2512", 100),
-    ("codestral", "Codestral", "Mistral Code", "codestral", "", 100),
-    ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "Google Gemini", "gemini", "gemini-4-hydrogen", 100),
-    ("gemini_38_flash", "Gemini 3.8 Flash", "Google Gemini", "gemini", "gemini-3.8-flash", 100),
+     "nvidia/nemotron-3-ultra-550b-a55b", 100, ""),
+    ("sn_deepseek_v31", "DeepSeek V3.1", "SambaNova", "freeapi:sambanova", "DeepSeek-V3.1", 60, ""),
+    ("mistral_large", "Mistral Large", "Mistral", "freeapi:mistral", "mistral-large-2512", 100, ""),
+    ("cohere_command_a_plus", "Command A+", "Cohere", "freeapi:cohere", "command-a-plus-05-2026", 30, ""),
+    ("codestral", "Codestral", "Mistral Code", "codestral", "", 100, ""),
+    ("cf_gptoss_120b", "GPT-OSS 120B", "Cloudflare", "freeapi:cf", "@cf/openai/gpt-oss-120b", 60, "cloudflare"),
+    ("sn_gptoss_120b", "GPT-OSS 120B", "SambaNova", "freeapi:sambanova", "gpt-oss-120b", 60, ""),
+    ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "Google Gemini", "gemini", "gemini-4-hydrogen", 100, ""),
+    ("gemini_38_flash", "Gemini 3.8 Flash", "Google Gemini", "gemini", "gemini-3.8-flash", 100, ""),
     ("deepseek_v41_flash", "DeepSeek V4.1 Flash", "NVIDIA NIM", "freeapi:nvidia",
-     "deepseek-ai/deepseek-v4.1-flash", 100),
-    ("qwen_38_27b_groq", "Qwen 3.8 27B", "Groq", "groq", "qwen/qwen3.8-27b", 100),
-    ("mistral_medium", "Mistral Medium 3.5", "Mistral", "freeapi:mistral", "mistral-medium-3-5", 100),
+     "deepseek-ai/deepseek-v4.1-flash", 100, ""),
+    ("qwen_38_27b_groq", "Qwen 3.8 27B", "Groq", "groq", "qwen/qwen3.8-27b", 100, ""),
+    ("mistral_medium", "Mistral Medium 3.5", "Mistral", "freeapi:mistral", "mistral-medium-3-5", 100, ""),
     ("nemotron_ultra_253b", "Nemotron Ultra 253B", "NVIDIA NIM", "freeapi:nvidia",
-     "nvidia/llama-3.1-nemotron-ultra-253b-v1", 100),
+     "nvidia/llama-3.1-nemotron-ultra-253b-v1", 100, ""),
     ("nemotron_super_120b", "Nemotron 3 Super 120B", "NVIDIA NIM", "freeapi:nvidia",
-     "nvidia/nemotron-3-super-120b-a12b", 100),
-    ("qwen_38_27b_or", "Qwen 3.8 27B", "OpenRouter", "or", "qwen/qwen3.8-27b:free", 50),
-    ("particle_1", "Particle-1 (كود)", "OpenRouter", "or", "particle-ai/particle-1:free", 50),
-    ("glm_47_flash", "GLM 4.7 Flash", "Z AI", "freeapi:zai", "glm-4.7-flash", 100),
-    ("gptoss_20b", "GPT-OSS 20B", "Groq", "groq", "openai/gpt-oss-20b", 100),
-    ("gemma_4_31b", "Gemma 4 31B", "NVIDIA NIM", "freeapi:nvidia", "google/gemma-4-31b-it", 100),
-    ("gemma_4_26b_or", "Gemma 4 26B", "OpenRouter", "or", "google/gemma-4-26b-a4b-it:free", 50),
-    ("mistral_small", "Mistral Small", "Mistral", "freeapi:mistral", "mistral-small-2603", 100),
-    ("or_auto_free", "OpenRouter Auto (مجاني)", "OpenRouter", "or", "openrouter/free", 50),
+     "nvidia/nemotron-3-super-120b-a12b", 100, ""),
+    ("sn_llama33_70b", "Llama 3.3 70B", "SambaNova", "freeapi:sambanova", "Meta-Llama-3.3-70B-Instruct", 60, ""),
+    ("cf_llama33_70b", "Llama 3.3 70B", "Cloudflare", "freeapi:cf",
+     "@cf/meta/llama-3.3-70b-instruct-fp8-fast", 60, "cloudflare"),
+    ("cohere_command_a", "Command A", "Cohere", "freeapi:cohere", "command-a-03-2025", 30, ""),
+    ("qwen_38_27b_or", "Qwen 3.8 27B", "OpenRouter", "or", "qwen/qwen3.8-27b:free", 50, "openrouter"),
+    ("particle_1", "Particle-1 (كود)", "OpenRouter", "or", "particle-ai/particle-1:free", 50, "openrouter"),
+    ("glm_47_flash", "GLM 4.7 Flash", "Z AI", "freeapi:zai", "glm-4.7-flash", 100, ""),
+    ("cf_glm_flash", "GLM 4.7 Flash", "Cloudflare", "freeapi:cf", "@cf/zai-org/glm-4.7-flash", 60, "cloudflare"),
+    ("gptoss_20b", "GPT-OSS 20B", "Groq", "groq", "openai/gpt-oss-20b", 100, ""),
+    ("gemma_4_31b", "Gemma 4 31B", "NVIDIA NIM", "freeapi:nvidia", "google/gemma-4-31b-it", 100, ""),
+    ("gemma_4_26b_or", "Gemma 4 26B", "OpenRouter", "or", "google/gemma-4-26b-a4b-it:free", 50, "openrouter"),
+    ("mistral_small", "Mistral Small", "Mistral", "freeapi:mistral", "mistral-small-2603", 100, ""),
+    ("or_auto_free", "OpenRouter Auto (مجاني)", "OpenRouter", "or", "openrouter/free", 50, "openrouter"),
 )
+
+# حدود المجموعات المشتركة (تقديرية، بتتعدّل بـ RYN_CODE_LIMIT_POOL_<NAME>)
+POOL_LIMITS = {"openrouter": 50, "cloudflare": 60}
+POOL_LABELS = {"openrouter": "OpenRouter", "cloudflare": "Cloudflare"}
 
 STATE_LABELS = {
     "ok": "شغّال",
@@ -139,10 +155,23 @@ class RynCode:
         return self._state["models"].setdefault(key, {"used": 0, "tokens": 0, "until": 0.0, "reason": "", "fail": 0})
 
     # ---------- التوفّر والحدود ----------
-    def limit_of(self, key: str) -> int:
-        default = self._cands[key][5]
+    @staticmethod
+    def _pool(c) -> str:
+        return c[6] if len(c) > 6 else ""
+
+    def _ukey(self, c) -> str:
+        """مفتاح عدّاد الاستخدام: للمجموعة المشتركة إذا في، وإلا للنموذج نفسو."""
+        p = self._pool(c)
+        return ("pool:" + p) if p else c[0]
+
+    def limit_of(self, c) -> int:
+        p = self._pool(c)
+        if p:
+            name, default = "RYN_CODE_LIMIT_POOL_" + p.upper(), POOL_LIMITS.get(p, c[5])
+        else:
+            name, default = "RYN_CODE_LIMIT_" + c[0].upper(), c[5]
         try:
-            return max(1, int(os.environ.get("RYN_CODE_LIMIT_" + key.upper(), default)))
+            return max(1, int(os.environ.get(name, default)))
         except ValueError:
             return default
 
@@ -178,12 +207,15 @@ class RynCode:
             return False
         return False
 
-    def _blocked(self, key: str, now: float) -> str:
+    def _blocked(self, c, now: float) -> str:
         """سبب الحظر الحالي ('' إذا ما في)."""
-        m = self._m(key)
+        m = self._m(c[0])
         if m.get("until", 0) > now:
             return m.get("reason") or "error"
-        if m.get("used", 0) >= self.limit_of(key):
+        u = self._m(self._ukey(c))
+        if u.get("until", 0) > now:
+            return u.get("reason") or "limit"
+        if u.get("used", 0) >= self.limit_of(c):
             return "limit"
         return ""
 
@@ -201,7 +233,7 @@ class RynCode:
         with self._lock:
             self._roll_day()
             now = self._clock()
-            return [c for c in self.chain(text_only) if not self._blocked(c[0], now)]
+            return [c for c in self.chain(text_only) if not self._blocked(c, now)]
 
     # ---------- الاستدعاء ----------
     def _call_gemini(self, model: str, contents, deep: bool) -> str:
@@ -247,37 +279,47 @@ class RynCode:
         return self.b._call_backend(self._backend_for(c), contents, deep, False, models=[model])
 
     # ---------- تسجيل النتائج ----------
-    def _mark_success(self, key: str, tokens: int) -> None:
+    def _mark_success(self, c, tokens: int) -> None:
         with self._lock:
             self._roll_day()
-            m = self._m(key)
-            m["used"] = int(m.get("used", 0)) + 1
-            m["tokens"] = int(m.get("tokens", 0)) + max(0, int(tokens))
+            u = self._m(self._ukey(c))
+            u["used"] = int(u.get("used", 0)) + 1
+            u["tokens"] = int(u.get("tokens", 0)) + max(0, int(tokens))
+            m = self._m(c[0])
+            if m is not u:
+                m["used"] = int(m.get("used", 0)) + 1
+                m["tokens"] = int(m.get("tokens", 0)) + max(0, int(tokens))
             m["until"], m["reason"], m["fail"] = 0.0, "", 0
-            self._state["last"], self._state["last_ts"] = key, self._clock()
+            self._state["last"], self._state["last_ts"] = c[0], self._clock()
             self._save()
 
-    def _mark_failure(self, key: str, e: BaseException) -> str:
+    def _mark_failure(self, c, e: BaseException) -> str:
         kind, daily = classify_error(e)
         now = self._clock()
         with self._lock:
             self._roll_day()
-            m = self._m(key)
+            m = self._m(c[0])
             m["fail"] = int(m.get("fail", 0)) + 1
             if kind == "limit":
                 if daily:
-                    m["until"], m["reason"] = _next_midnight(now), "limit"
-                    m["used"] = max(int(m.get("used", 0)), self.limit_of(key))
+                    u = self._m(self._ukey(c))   # الحد اليومي بينحظر على مستوى المجموعة المشتركة إذا في
+                    u["until"], u["reason"] = _next_midnight(now), "limit"
+                    u["used"] = max(int(u.get("used", 0)), self.limit_of(c))
+                    m["reason"] = "limit"
                 else:
                     m["until"], m["reason"] = now + 90, "cooldown"
             elif kind == "auth":
-                m["until"], m["reason"] = now + 3600, "auth"
+                # المفتاح مرفوض: كل نماذج نفس المزوّد بتتأثر، فبنحظرها سوا ما نضيّع محاولة على كل واحد
+                for other in CANDIDATES:
+                    if other[2] == c[2]:
+                        o = self._m(other[0])
+                        o["until"], o["reason"] = now + 3600, "auth"
             elif kind == "missing":
                 m["until"], m["reason"] = now + 1800, "missing"
             else:
                 m["until"], m["reason"] = now + min(900, 120 * m["fail"]), "error"
             self._save()
-        return m["reason"]
+        return m["reason"] if m.get("until", 0) > now else ("limit" if kind == "limit" else m["reason"])
 
     # ---------- التشغيل ----------
     def ask(self, contents, deep: bool = True, progress=None, text_only: bool = True) -> Tuple[str, str]:
@@ -297,6 +339,9 @@ class RynCode:
         for c in self.usable_chain(text_only):
             if self._clock() - started > budget:
                 break
+            with self._lock:   # ممكن يكون انحظر من فشل قبل شوي (مفتاح مرفوض أو حد مشترك)
+                if self._blocked(c, self._clock()):
+                    continue
             if progress:
                 try:
                     progress("🧠 Ryn code · " + c[1])
@@ -305,17 +350,17 @@ class RynCode:
             try:
                 ans = self._call(c, contents, deep)
             except Exception as e:  # noqa: BLE001
-                reason = self._mark_failure(c[0], e)
+                reason = self._mark_failure(c, e)
                 tried.append("%s (%s)" % (c[1], STATE_LABELS.get(reason, reason)))
                 log.warning("Ryn code: %s فشل [%s]: %s", c[1], reason, str(e)[:160])
                 continue
             if ans and str(ans).strip():
-                self._mark_success(c[0], (prompt_len + len(ans)) // 3)
+                self._mark_success(c, (prompt_len + len(ans)) // 3)
                 note = "Ryn code · " + c[1]
                 if tried:
                     note += " (بعد ما تخطّيت: " + "، ".join(tried[:3]) + ")"
                 return ans, note
-            self._mark_failure(c[0], RuntimeError("رد فاضي"))
+            self._mark_failure(c, RuntimeError("رد فاضي"))
             tried.append(c[1] + " (رد فاضي)")
         detail = "، ".join(tried[:6]) or "كل النماذج خلص حدّها أو ما في مفاتيح"
         raise self.b.ProviderError(503, "Ryn code ← ما في موديل متاح هلق: " + detail)
@@ -329,21 +374,24 @@ class RynCode:
             active = None
             for rank, c in enumerate(self.chain(True), 1):
                 m = self._m(c[0])
-                lim = self.limit_of(c[0])
-                used = int(m.get("used", 0))
-                why = self._blocked(c[0], now)
+                u = self._m(self._ukey(c))
+                lim = self.limit_of(c)
+                used = int(u.get("used", 0))
+                why = self._blocked(c, now)
                 state = why or "ok"
                 if state == "ok" and active is None:
                     active = c[0]
                 resets = 0
-                if why and m.get("until", 0) > now:
-                    resets = int(m["until"] - now)
+                until = max(float(m.get("until", 0)), float(u.get("until", 0)))
+                if why and until > now:
+                    resets = int(until - now)
                 elif why == "limit":
                     resets = int(_next_midnight(now) - now)
                 models.append({
                     "key": c[0], "label": c[1], "provider": c[2], "rank": rank,
                     "state": state, "state_label": STATE_LABELS.get(state, state),
-                    "used": used, "limit": lim, "tokens": int(m.get("tokens", 0)),
+                    "used": used, "limit": lim, "tokens": int(u.get("tokens", 0)),
+                    "shared": POOL_LABELS.get(self._pool(c), ""),
                     "pct": min(100.0, round(used * 100.0 / lim, 1)),
                     "resets_in": resets,
                 })
@@ -358,6 +406,50 @@ class RynCode:
                 "missing_keys": sum(1 for c in CANDIDATES if not self.has_key(c)),
                 "note": "الاستخدام تقديري من عدّاد Ryn؛ الحد الحقيقي عند المزوّد.",
             }
+
+
+# ---------- مهارات Ryn code (تخصيص) ----------
+# بتتفعّل من نافذة "تخصيص"، وبتنضاف لطلب Ryn code بس (مو لباقي النماذج).
+# (المعرّف، الإيموجي، الاسم، الوصف للمستخدم، التعليمة اللي بتروح للنموذج)
+SKILLS: Tuple[Tuple[str, str, str, str, str], ...] = (
+    ("review", "🔍", "مراجعة الكود", "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب",
+     "Before answering, review the code for bugs, edge cases and security problems. List real findings with severity, then give the corrected code."),
+    ("tests", "🧪", "كتابة اختبارات", "يكتب اختبارات للكود اللي بيطلّعو",
+     "For any code you write, also write unit tests (pytest for Python, jest for JavaScript, etc.) covering normal cases and edge cases."),
+    ("explain", "📖", "شرح مبسّط", "شرح قصير بعد الكود بالعربي البسيط",
+     "After the code, explain in short simple Arabic what it does and why, step by step. Keep the explanation brief."),
+    ("secure", "🛡️", "أمان أولاً", "يتجنب الثغرات ويتحقق من المدخلات",
+     "Write secure code: validate and sanitize inputs, avoid injection and XSS, never hardcode secrets, use safe defaults, and mention any remaining risk."),
+    ("perf", "⚡", "تحسين الأداء", "يهتم بالسرعة والتعقيد ويذكر المقايضات",
+     "Optimize for performance and time/space complexity. Mention the complexity and any trade-offs briefly."),
+    ("full", "📦", "كود كامل", "ملفات كاملة جاهزة للتشغيل بدون اختصار",
+     "Always output complete runnable files: all imports, no placeholders, no ellipsis, no 'rest of the code here'. Add short run instructions."),
+    ("plan", "🗺️", "خطة أولاً", "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ",
+     "For any non-trivial task, first give a short numbered plan, then implement it."),
+    ("minimal", "✂️", "تعديل بأقل تغيير", "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي",
+     "When fixing or editing existing code, change only what is necessary, show exactly what changed, and do not rewrite or reformat unrelated parts."),
+)
+_SKILLS_BY_ID = {sk[0]: sk for sk in SKILLS}
+
+
+def skills_catalog() -> List[Dict[str, str]]:
+    return [{"id": sk[0], "emoji": sk[1], "label": sk[2], "desc": sk[3]} for sk in SKILLS]
+
+
+def build_skills_prompt(ids) -> str:
+    """بيرجّع نص المهارات المفعّلة (بعد التحقق من القائمة المسموحة). فاضي إذا ما في ولا وحدة."""
+    picked: List[str] = []
+    if isinstance(ids, (list, tuple)):
+        for i in ids:
+            if isinstance(i, str) and i in _SKILLS_BY_ID and i not in picked:
+                picked.append(i)
+    if not picked:
+        return ""
+    lines = ["[مهارات Ryn code المفعّلة لهالطلب. التزم فيها كلها، وجاوب بلغة المستخدم:"]
+    for i in picked[:8]:
+        lines.append("- %s: %s" % (_SKILLS_BY_ID[i][2], _SKILLS_BY_ID[i][4]))
+    lines.append("]\n")
+    return "\n".join(lines)
 
 
 _SINGLETON: Dict[str, RynCode] = {}

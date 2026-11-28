@@ -90,3 +90,18 @@ python -m unittest discover -s tests
 - عدّاد الاستخدام **تقديري** من Ryn نفسو، وحدودو الافتراضية قابلة للتعديل: `RYN_CODE_LIMIT_<KEY>` (مثال: `RYN_CODE_LIMIT_GEMINI_4_CARBON=60`). لما المزوّد يرجّع 429 بنعتمد عليه فوراً.
 - الحالة بتنحفظ بـ `RYN_DATA_DIR/ryn_code_state.json` وبتتصفّر كل يوم (UTC).
 - نقطة الحالة: `GET /api/ryn-code/status`. الاختبارات: `tests/test_ryn_code.py` و`tests/test_ryn_code_flow.py`.
+
+### مزودين Ryn code (من قائمة awesome-free-llm-apis، تحقق 18 تشرين الأول 2026)
+
+| المزوّد | متغير المفتاح | ملاحظة |
+|---|---|---|
+| Google Gemini / Groq / OpenRouter / Mistral | `GEMINI_API_KEY` / `GROQ_API_KEY` / `OPENROUTER_API_KEY` / `MISTRAL_API_KEY` | حدود مجانية دائمة. نماذج OpenRouter المجانية بتتقاسم حد واحد (50 طلب/يوم) |
+| **SambaNova Cloud** (جديد) | `SAMBANOVA_API_KEY` | DeepSeek V3.1 وGPT-OSS 120B وLlama 3.3 70B |
+| **Cloudflare Workers AI** | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | 10,000 Neurons/يوم مشتركة بين كل نماذجو |
+| **Cohere** | `COHERE_API_KEY` | مفتاح تجريبي مجاني، غير مسموح للاستخدام التجاري |
+
+تخطّيت: Cerebras (رصيد تجريبي بيحتاج بطاقة وبينتهي)، Hugging Face (ما عاد في رصيد مجاني)، GitHub Models (انسحب بـ 30 تموز 2026).
+
+### تخصيص ومهارات Ryn code
+
+زر **🎛️ تخصيص** (بأعلى قائمة المحادثات) بيفتح الذاكرة + مهارات Ryn code (مراجعة، اختبارات، شرح، أمان، أداء، كود كامل، خطة أولاً، تعديل بأقل تغيير). المهارات بتنحفظ على جهازك وبتنضاف للطلب **بس لما يكون Ryn code مختار**؛ السيرفر بيتحقق من القائمة المسموحة (`SKILLS` بـ `ryn_code.py`).
