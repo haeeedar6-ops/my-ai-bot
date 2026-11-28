@@ -34,12 +34,13 @@ class FakeBot:
     OR_BACKEND = {"name": "OpenRouter", "base": "x", "key_env": "OPENROUTER_API_KEY"}
     ProviderError = FakeErr
 
-    def __init__(self, gemini=True, groq=False, openrouter=False, nvidia=False):
+    def __init__(self, gemini=True, groq=False, openrouter=False, nvidia=False, extra=()):
         self.calls = []
         self.behavior = {}
         self.client = types.SimpleNamespace(models=FakeModels(self)) if gemini else None
         self._groq, self._or, self._nv = groq, openrouter, nvidia
-        self.FREE_API_PROVIDERS = {"nvidia": {"name": "NVIDIA NIM"}}
+        self._ready = set(extra) | ({"nvidia"} if nvidia else set())
+        self.FREE_API_PROVIDERS = {slug: {"name": slug} for slug in (set(extra) | {"nvidia"})}
 
     def make_config(self, *a, **k):
         return {}
@@ -63,7 +64,7 @@ class FakeBot:
         return ""
 
     def free_api_ready(self, slug):
-        return self._nv
+        return slug in self._ready
 
     def free_api_backend(self, slug):
         return {"name": "NVIDIA NIM", "base": "x", "key_env": "NVIDIA_API_KEY"}
@@ -101,7 +102,10 @@ class TestChain(Base):
         order = [m["key"] for m in rc2.status()["models"]]
         keys = [c[0] for c in ryn_code.CANDIDATES]
         self.assertEqual(order, [k for k in keys if k in order])
-        self.assertEqual(rc2.status()["missing_keys"], 5)  # Mistral×3 + Z AI + Codestral بدون مفاتيح
+        unavailable = [c for c in ryn_code.CANDIDATES if not rc2.has_key(c)]
+        self.assertEqual(rc2.status()["missing_keys"], len(unavailable))
+        self.assertTrue(all(c[3] in ("codestral",) or c[3].startswith("freeapi:") and c[3] != "freeapi:nvidia"
+                            for c in unavailable))
 
     def test_no_keys_means_empty_chain(self):
         rc = ryn_code.RynCode(FakeBot(gemini=False), storage_path=os.path.join(self.tmp, "e.json"))
@@ -113,6 +117,42 @@ class TestChain(Base):
         full = FakeBot(groq=True, openrouter=True, nvidia=True)
         rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "t.json"))
         self.assertTrue(all(c[3] == "gemini" for c in rc.chain(text_only=False)))
+
+
+class TestNewProvidersAndPools(Base):
+    def test_new_free_providers_from_awesome_list_join_the_chain(self):
+        full = FakeBot(extra=("sambanova", "cf", "cohere"))
+        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "n.json"))
+        provs = {m["provider"] for m in rc.status()["models"]}
+        self.assertTrue({"SambaNova", "Cloudflare", "Cohere"} <= provs)
+        keys = [m["key"] for m in rc.status()["models"]]
+        self.assertEqual(keys, [c[0] for c in ryn_code.CANDIDATES if c[0] in keys])
+
+    def test_openrouter_models_share_one_daily_limit(self):
+        bot = FakeBot(gemini=False, openrouter=True)
+        rc = ryn_code.RynCode(bot, storage_path=os.path.join(self.tmp, "p.json"), clock=lambda: self.now[0])
+        rc.ask(contents())
+        rc.ask(contents())
+        st = rc.status()["models"]
+        self.assertTrue(all(m["used"] == 2 and m["shared"] == "OpenRouter" for m in st))
+        self.assertEqual(st[0]["limit"], 50)
+
+    def test_pool_daily_limit_blocks_every_pool_member(self):
+        bot = FakeBot(gemini=False, openrouter=True)
+        rc = ryn_code.RynCode(bot, storage_path=os.path.join(self.tmp, "q.json"), clock=lambda: self.now[0])
+        first = rc.chain()[0][4]
+        bot.behavior[first] = FakeErr(429, "free-models-per-day quota exceeded")
+        with self.assertRaises(FakeErr):
+            rc.ask(contents())
+        self.assertEqual(bot.calls, [first])   # الباقي انحظر فوراً بدون محاولات ضايعة
+        self.assertTrue(all(m["state"] == "limit" for m in rc.status()["models"]))
+
+    def test_auth_error_blocks_whole_provider_after_one_call(self):
+        self.bot.behavior["gemini-4-carbon"] = FakeErr(403, "API key not valid")
+        with self.assertRaises(FakeErr):
+            self.rc.ask(contents())
+        self.assertEqual(self.bot.calls, ["gemini-4-carbon"])
+        self.assertTrue(all(m["state"] == "auth" for m in self.rc.status()["models"]))
 
 
 class TestFallback(Base):
@@ -158,14 +198,14 @@ class TestFallback(Base):
         finally:
             os.environ.pop("RYN_CODE_LIMIT_GEMINI_4_CARBON", None)
 
-    def test_auth_and_missing_and_generic_errors(self):
-        self.bot.behavior["gemini-4-carbon"] = FakeErr(403, "denied")
-        self.bot.behavior["gemini-4-argon"] = FakeErr(404, "model not found")
-        self.bot.behavior["gemini-4-neon"] = FakeErr(500, "boom")
-        self.rc.ask(contents())
+    def test_missing_and_generic_errors_skip_to_next(self):
+        self.bot.behavior["gemini-4-carbon"] = FakeErr(404, "model not found")
+        self.bot.behavior["gemini-4-argon"] = FakeErr(500, "boom")
+        ans, note = self.rc.ask(contents())
+        self.assertIn("Neon", note)
         st = {m["key"]: m["state"] for m in self.rc.status()["models"]}
         self.assertEqual((st["gemini_4_carbon"], st["gemini_4_argon"], st["gemini_4_neon"]),
-                         ("auth", "missing", "error"))
+                         ("missing", "error", "ok"))
 
     def test_all_exhausted_raises_and_flags(self):
         for c in self.rc.chain():
@@ -197,6 +237,27 @@ class TestFallback(Base):
         self.rc.ask(contents())
         rc2 = ryn_code.RynCode(self.bot, storage_path=self.rc.path, clock=lambda: self.now[0])
         self.assertEqual(rc2.status()["models"][0]["used"], 1)
+
+
+class TestSkills(unittest.TestCase):
+    def test_catalog_is_complete_and_unique(self):
+        cat = ryn_code.skills_catalog()
+        ids = [x["id"] for x in cat]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertGreaterEqual(len(ids), 6)
+        for x in cat:
+            self.assertTrue(x["label"] and x["desc"] and x["emoji"])
+
+    def test_prompt_uses_only_whitelisted_unique_ids(self):
+        out = ryn_code.build_skills_prompt(["tests", "evil", "tests", 5, None, "secure"])
+        self.assertIn("كتابة اختبارات", out)
+        self.assertIn("أمان أولاً", out)
+        self.assertNotIn("evil", out)
+        self.assertEqual(out.count("كتابة اختبارات"), 1)
+
+    def test_empty_or_bad_input_gives_empty_prompt(self):
+        for bad in (None, [], "tests", {"a": 1}, ["nope"], 7):
+            self.assertEqual(ryn_code.build_skills_prompt(bad), "")
 
 
 class TestClassify(unittest.TestCase):

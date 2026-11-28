@@ -9,6 +9,30 @@ from unittest import mock
 
 
 class TestRynCodeFlow(unittest.TestCase):
+    last_default_contents = None
+
+    @staticmethod
+    def _record_ask_model(*a, **k):
+        for x in a:
+            if isinstance(x, list):
+                TestRynCodeFlow.last_default_contents = x
+        return ("جواب افتراضي", None)
+
+    @staticmethod
+    def _all_text(contents):
+        return " ".join(getattr(p, "text", "") or "" for c in contents for p in c.parts)
+
+    def _chat(self, h, **body):
+        body.setdefault("message", "اكتب كود")
+        job = self.client.post("/api/chat", json=body, headers=h).get_json()["job"]
+        out = None
+        for _ in range(100):
+            out = self.client.get("/api/job/" + job, headers=h).get_json()
+            if out.get("status") != "running":
+                break
+            time.sleep(0.1)
+        return out
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -46,7 +70,7 @@ class TestRynCodeFlow(unittest.TestCase):
             ProviderError=PE,
             is_code_request=lambda t: True, is_deep_question=lambda t: False,
             _text_only=lambda c: True, load_knowledge=lambda: "",
-            ask_model=lambda *a, **k: ("جواب افتراضي", None),
+            ask_model=cls._record_ask_model,
         )
         cls.b = b
         webapp.register(cls.app, b)
@@ -112,6 +136,33 @@ class TestRynCodeFlow(unittest.TestCase):
                 time.sleep(0.1)
         self.assertEqual(out.get("status"), "done", out)
         self.assertIn("جواب افتراضي", str(out))
+
+    def test_skills_route_lists_catalog(self):
+        h = self._auth()
+        d = self.client.get("/api/ryn-code/skills", headers=h).get_json()
+        self.assertTrue({"review", "tests", "full"} <= {x["id"] for x in d["skills"]})
+
+    def test_skills_are_applied_only_in_code_mode(self):
+        h = self._auth()
+        seen = []
+
+        class SpyRC:
+            def ask(self_, contents, **k):
+                seen.append(TestRynCodeFlow._all_text(contents))
+                return "تمام", "Ryn code · Gemini 4 Carbon"
+
+        self.client.post("/api/model", json={"id": "code"}, headers=h)
+        with mock.patch.object(self.webapp, "get_ryn_code", lambda b: SpyRC()):
+            out = self._chat(h, skills=["tests", "hacker"])
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertIn("كتابة اختبارات", seen[-1])
+        self.assertNotIn("hacker", seen[-1])
+        # نفس الطلب بنموذج عادي: المهارات ما بتنضاف
+        self.client.post("/api/model", json={"id": "gemini"}, headers=h)
+        TestRynCodeFlow.last_default_contents = None
+        out = self._chat(h, skills=["tests"])
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertNotIn("كتابة اختبارات", self._all_text(TestRynCodeFlow.last_default_contents or []))
 
     def test_switching_back_turns_code_mode_off(self):
         h = self._auth()
