@@ -436,18 +436,51 @@ def skills_catalog() -> List[Dict[str, str]]:
     return [{"id": sk[0], "emoji": sk[1], "label": sk[2], "desc": sk[3]} for sk in SKILLS]
 
 
-def build_skills_prompt(ids) -> str:
-    """بيرجّع نص المهارات المفعّلة (بعد التحقق من القائمة المسموحة). فاضي إذا ما في ولا وحدة."""
+CUSTOM_MAX_COUNT = 5          # أقصى عدد مهارات مخصّصة نشطة بالطلب
+CUSTOM_MAX_CHARS = 8000       # أقصى طول لنص مهارة وحدة
+CUSTOM_MAX_TOTAL = 16000      # أقصى مجموع نصوص المهارات المخصّصة بالطلب
+
+
+def clean_custom_skills(custom) -> List[Tuple[str, str]]:
+    """بيتحقق من المهارات المخصّصة اللي كتبها/رفعها المستخدم: نصوص بس، بحدود طول وعدد."""
+    out: List[Tuple[str, str]] = []
+    total = 0
+    if not isinstance(custom, (list, tuple)):
+        return out
+    for it in custom:
+        if not isinstance(it, dict):
+            continue
+        name, text = it.get("name"), it.get("text")
+        if not isinstance(name, str) or not isinstance(text, str):
+            continue
+        name = " ".join(name.split())[:60]
+        text = text.replace("\x00", "").strip()[:CUSTOM_MAX_CHARS]
+        if not name or not text:
+            continue
+        if total + len(text) > CUSTOM_MAX_TOTAL:
+            break
+        total += len(text)
+        out.append((name, text))
+        if len(out) >= CUSTOM_MAX_COUNT:
+            break
+    return out
+
+
+def build_skills_prompt(ids, custom=None) -> str:
+    """بيرجّع نص المهارات المفعّلة: الجاهزة (من القائمة المسموحة) + المخصّصة (بحدود). فاضي إذا ما في ولا وحدة."""
     picked: List[str] = []
     if isinstance(ids, (list, tuple)):
         for i in ids:
             if isinstance(i, str) and i in _SKILLS_BY_ID and i not in picked:
                 picked.append(i)
-    if not picked:
+    mine = clean_custom_skills(custom)
+    if not picked and not mine:
         return ""
     lines = ["[مهارات Ryn code المفعّلة لهالطلب. التزم فيها كلها، وجاوب بلغة المستخدم:"]
     for i in picked[:8]:
         lines.append("- %s: %s" % (_SKILLS_BY_ID[i][2], _SKILLS_BY_ID[i][4]))
+    for name, text in mine:
+        lines.append("- مهارة المستخدم «%s»:\n<<<\n%s\n>>>" % (name, text))
     lines.append("]\n")
     return "\n".join(lines)
 

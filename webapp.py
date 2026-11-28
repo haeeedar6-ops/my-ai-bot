@@ -587,14 +587,40 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 #drawer .dquick #memBtn.off{color:var(--sub)}
 #drawer .dquick #memCnt{font-size:11px;color:var(--sub);background:rgba(255,255,255,.08);border-radius:999px;padding:0 7px}
 #drawer .dsec{font-size:12px;color:var(--sub);margin:2px 4px 6px}
-/* ===== مهارات Ryn code داخل نافذة التخصيص ===== */
-#skillsBox{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.skill{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.12));background:rgba(255,255,255,.03);cursor:pointer;text-align:right;color:var(--txt);width:100%}
-.skill i{flex:none;width:18px;height:18px;border-radius:6px;border:1.5px solid var(--sub);margin-top:1px;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;color:#06210f}
-.skill.on{border-color:rgba(var(--g-rgb),.7);background:rgba(var(--g-rgb),.1)}
-.skill.on i{background:var(--g);border-color:var(--g)}
-.skill b{display:block;font-size:13px}
-.skill small{display:block;font-size:11px;color:var(--sub);margin-top:2px}
+/* ===== تخصيص: صفحة المهارات بشكل Gemini (نشطة + مقترحة) ===== */
+#memModal .cu-tabs{display:flex;gap:8px;margin:2px 0 8px}
+#memModal .cu-tabs button{padding:8px 20px;border-radius:999px;border:0;background:transparent;color:var(--sub);font-size:14px;font-weight:700;cursor:pointer}
+#memModal .cu-tabs button.on{background:rgba(255,255,255,.1);color:var(--txt)}
+.cu-pane[hidden]{display:none}
+#cuSkills{flex:1;min-height:0}
+#cuMem{display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+#cuMem[hidden]{display:none}
+.sk-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sk-top h2{margin:0;font-size:24px;font-weight:700;color:var(--txt)}
+.sk-top p{margin:4px 0 0;font-size:12.5px;color:var(--sub);line-height:1.55}
+#skAdd{flex:none;width:42px;height:42px;border-radius:50%;border:1px solid var(--line,rgba(255,255,255,.14));background:rgba(255,255,255,.07);color:var(--txt);font-size:22px;cursor:pointer}
+#skillsBox{display:flex;flex-direction:column}
+.sk-sec{margin:16px 2px 4px;font-size:14px;color:var(--sub)}
+.sk-item{display:flex;align-items:center;gap:12px;padding:9px 2px}
+.sk-ic{flex:none;width:46px;height:46px;border-radius:50%;background:#1e1f20;display:flex;align-items:center;justify-content:center;font-size:20px}
+.sk-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:right}
+.sk-tx b{font-size:15.5px;font-weight:600;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-tx small{font-size:12.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-act{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:var(--txt);font-size:22px;cursor:pointer}
+.sk-act:hover{background:rgba(255,255,255,.08)}
+.sk-empty{color:var(--sub);font-size:12.5px;padding:8px 2px}
+#skEdit,#skMenu{position:fixed;inset:0;z-index:74;background:rgba(0,0,0,.62);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center}
+#skEdit[hidden],#skMenu[hidden]{display:none}
+.sk-sheet{width:100%;max-width:560px;max-height:90vh;overflow-y:auto;background:var(--pop,#1e1f20);border:1px solid var(--line,rgba(255,255,255,.12));
+ border-radius:20px 20px 0 0;padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 16px);display:flex;flex-direction:column;gap:9px}
+.sk-sheet label{font-size:12.5px;color:var(--sub);margin-top:2px}
+.sk-sheet input,.sk-sheet textarea{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid var(--line,rgba(255,255,255,.14));border-radius:12px;color:var(--txt);padding:10px 12px;font-size:14px;font-family:inherit}
+.sk-sheet textarea{resize:vertical;min-height:150px;line-height:1.55}
+.sk-file{padding:12px;border-radius:12px;border:1.5px dashed rgba(var(--g-rgb),.6);background:rgba(var(--g-rgb),.08);color:var(--txt);font-weight:700;font-size:13.5px;cursor:pointer}
+.sk-hint{min-height:14px;font-size:11.5px;color:var(--sub)}
+.sk-mb{padding:13px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.12));background:rgba(255,255,255,.05);color:var(--txt);font-size:14px;font-weight:700;cursor:pointer}
+.sk-mb.bad{color:var(--red)}
+.sk-mb[hidden]{display:none}
 #rcFab{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #rcFab.dragging{cursor:grabbing;opacity:.9;box-shadow:0 8px 26px rgba(0,0,0,.55),0 0 18px rgba(var(--g-rgb),.4)}
 
@@ -1129,7 +1155,16 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
 
 <div id="memModal" hidden>
   <div class="mbox">
-    <div class="mh"><span>🎛️ تخصيص: ذاكرة جهازك ومهارات Ryn code</span><button id="memClose" aria-label="إغلاق">✕</button></div>
+    <div class="mh"><span>🎛️ تخصيص</span><button id="memClose" aria-label="إغلاق">✕</button></div>
+    <div class="cu-tabs" id="cuTabs"><button type="button" class="on" data-tab="skills">المهارات</button><button type="button" data-tab="mem">الذاكرة</button></div>
+    <div id="cuSkills" class="cu-pane mbody">
+      <div class="sk-top">
+        <div><h2>المهارات</h2><p>بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف.</p></div>
+        <button id="skAdd" type="button" title="إضافة مهارة" aria-label="إضافة مهارة">＋</button>
+      </div>
+      <div id="skillsBox"><small>جاري التحميل...</small></div>
+    </div>
+    <div id="cuMem" class="cu-pane" hidden>
     <div class="mbody">
       <div class="msec" style="background:rgba(0,255,157,.07);border:1px solid rgba(0,255,157,.28);border-radius:12px;padding:8px 10px">
         <label><span>🟢 Memory is local — الذاكرة محلية على جهازك فقط</span><input type="checkbox" id="memOn" checked style="width:18px;height:18px;accent-color:var(--g)"></label>
@@ -1160,14 +1195,31 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
         <input type="file" id="memFileInp" hidden accept=".json,application/json">
       </div>
     </div>
-    <div class="mbody" style="padding-top:0">
-      <div class="msec" id="skillsSec">
-        <label>🧩 مهارات Ryn code</label>
-        <small>بتشتغل بس لما تختار نموذج Ryn code. فعّل اللي بدك ياه وبيلتزم فيه بكل جواب.</small>
-        <div id="skillsBox"><small>جاري التحميل...</small></div>
-      </div>
-    </div>
     <button type="button" class="msave" id="memSave">حفظ التخصيص على الجهاز ✅</button>
+    </div>
+  </div>
+</div>
+<div id="skEdit" hidden>
+  <div class="sk-sheet" role="dialog" aria-label="مهارة">
+    <div class="mh"><span id="skEditTitle">مهارة جديدة</span><button id="skEditClose" type="button" aria-label="إغلاق">✕</button></div>
+    <button type="button" class="sk-file" id="skFileBtn">📎 رفع ملف مهارة (.md أو .txt)</button>
+    <input type="file" id="skFile" hidden accept=".md,.markdown,.txt,text/plain,text/markdown">
+    <label for="skName">الاسم</label>
+    <input id="skName" maxlength="60" placeholder="مثلاً: مراجع كود صارم">
+    <label for="skDesc">وصف قصير (اختياري)</label>
+    <input id="skDesc" maxlength="140" placeholder="شو بتعمل هالمهارة؟">
+    <label for="skText">التعليمات</label>
+    <textarea id="skText" maxlength="8000" placeholder="اكتب كيف بدك Ryn code يشتغل... أو ارفع ملف مهارة (SKILL.md) وبينقرا تلقائياً."></textarea>
+    <small id="skHint" class="sk-hint"></small>
+    <button type="button" class="msave" id="skSave">حفظ وتفعيل ✅</button>
+  </div>
+</div>
+<div id="skMenu" hidden>
+  <div class="sk-sheet" role="dialog">
+    <b id="skMenuTitle"></b>
+    <button type="button" class="sk-mb" id="skMenuToggle"></button>
+    <button type="button" class="sk-mb" id="skMenuEdit">✏️ تعديل</button>
+    <button type="button" class="sk-mb bad" id="skMenuDel">🗑️ حذف</button>
   </div>
 </div>
 <div id="voiceModal" hidden>
@@ -1445,7 +1497,7 @@ function openMemModal(){
   $('#memName').value=mem.name||'';
   $('#memCustom').value=mem.custom||'';
   updateMemUI();
-  try{renderSkills()}catch(e){}
+  try{setCuTab('skills');renderSkills()}catch(e){}
   $('#memModal').hidden=false;
 }
 function closeMemModal(){$('#memModal').hidden=true}
@@ -2528,7 +2580,7 @@ async function send(){
     let r=null,d=null;
     for(let postTry=0;postTry<3&&!aborted;postTry++){
       try{
-        r=await api(isImg?'/api/image':'/api/chat',{method:'POST',body:JSON.stringify(isImg?{prompt:text}:{message:text,conversation_id:store.cur,history:hist,memory:selectRelevantMemoryForRequest(text),emo:emo,skills:(current==='code'?rynSkillsSelected():[])})});
+        r=await api(isImg?'/api/image':'/api/chat',{method:'POST',body:JSON.stringify(isImg?{prompt:text}:{message:text,conversation_id:store.cur,history:hist,memory:selectRelevantMemoryForRequest(text),emo:emo,skills:(current==='code'?rynSkillsSelected():[]),custom_skills:(current==='code'?rynCustomSelected():[])})});
         d=await r.json();
         break;
       }catch(postErr){
@@ -2988,31 +3040,123 @@ function rcRestorePos(){try{const p=JSON.parse(localStorage.getItem('ryn_rc_pos'
   fab.addEventListener('click',e=>e.stopPropagation());
   window.addEventListener('resize',()=>{if(!fab.hidden)rcRestorePos()});
 })();
-/* ===== مهارات Ryn code (تخصيص): بتنحفظ على الجهاز وبتشتغل بس بوضع Ryn code ===== */
-var rynSkillIds=[],rynSkillCatalog=null;
+/* ===== مهارات Ryn code (تخصيص بشكل Gemini): نشطة + مقترحة + إضافة بالكتابة أو برفع ملف ===== */
+var rynSkillIds=[],rynSkillCatalog=null,rynCustom=[],skEditId=null,skMenuId=null;
+const SK_MAX_TEXT=8000,SK_MAX_ACTIVE_CUSTOM=5,SK_MAX_CUSTOM=30;
 try{const v=JSON.parse(localStorage.getItem('ryn_skills')||'[]');if(Array.isArray(v))rynSkillIds=v.filter(x=>typeof x==='string')}catch(e){}
-function rynSkillsSelected(){return rynSkillIds.slice(0,8)}
+try{const v=JSON.parse(localStorage.getItem('ryn_custom_skills')||'[]');if(Array.isArray(v))rynCustom=v.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&typeof x.text==='string')}catch(e){}
+function skSave(){try{localStorage.setItem('ryn_skills',JSON.stringify(rynSkillIds));localStorage.setItem('ryn_custom_skills',JSON.stringify(rynCustom))}catch(_){}}
+function rynSkillsSelected(){return rynSkillIds.filter(id=>id.indexOf('c_')!==0).slice(0,8)}
+function rynCustomSelected(){return rynCustom.filter(c=>rynSkillIds.indexOf(c.id)>=0).slice(0,SK_MAX_ACTIVE_CUSTOM).map(c=>({name:c.name,text:c.text}))}
+function skAll(){
+  const b=(rynSkillCatalog||[]).map(s=>({id:s.id,icon:s.emoji,name:s.label,desc:s.desc,custom:false}));
+  const c=rynCustom.map(s=>({id:s.id,icon:'📜',name:s.name,desc:s.desc||(s.text||'').replace(/\s+/g,' ').slice(0,100),custom:true}));
+  return b.concat(c);
+}
+function skNum(n){try{return n.toLocaleString('ar-EG')}catch(e){return String(n)}}
+function skRow(s,on){
+  const act=(s.custom||on)?'<button type="button" class="sk-act" data-a="more" aria-label="خيارات">⋯</button>':'<button type="button" class="sk-act" data-a="add" aria-label="تفعيل">＋</button>';
+  return '<div class="sk-item" data-id="'+esc(s.id)+'"><span class="sk-ic">'+esc(s.icon)+'</span><span class="sk-tx"><b>'+esc(s.name)+'</b><small>'+esc(s.desc)+'</small></span>'+act+'</div>';
+}
 async function renderSkills(){
   const box=$('#skillsBox');if(!box)return;
-  if(!rynSkillCatalog){
-    try{const r=await api('/api/ryn-code/skills');if(r.ok){const d=await r.json();rynSkillCatalog=d.skills||[]}}catch(e){}
+  if(!rynSkillCatalog){try{const r=await api('/api/ryn-code/skills');if(r.ok){const d=await r.json();rynSkillCatalog=d.skills||[]}}catch(e){}}
+  rynSkillCatalog=rynSkillCatalog||[];
+  const all=skAll();
+  rynSkillIds=rynSkillIds.filter(id=>all.some(s=>s.id===id));
+  const on=all.filter(s=>rynSkillIds.indexOf(s.id)>=0),off=all.filter(s=>rynSkillIds.indexOf(s.id)<0);
+  let h='<div class="sk-sec">نشطة ('+skNum(on.length)+')</div>';
+  h+=on.length?on.map(s=>skRow(s,true)).join(''):'<div class="sk-empty">ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك.</div>';
+  h+='<div class="sk-sec">مقترحة ('+skNum(off.length)+')</div>';
+  h+=off.length?off.map(s=>skRow(s,false)).join(''):'<div class="sk-empty">كل المهارات مفعّلة.</div>';
+  box.innerHTML=h;
+}
+function skToggle(id,on){
+  const i=rynSkillIds.indexOf(id);
+  if(on&&i<0){
+    if(id.indexOf('c_')===0&&rynCustom.filter(c=>rynSkillIds.indexOf(c.id)>=0).length>=SK_MAX_ACTIVE_CUSTOM){alert('أقصى شي '+SK_MAX_ACTIVE_CUSTOM+' مهارات مخصّصة نشطة بنفس الوقت.');return}
+    rynSkillIds.push(id);
+  }else if(!on&&i>=0)rynSkillIds.splice(i,1);
+  skSave();renderSkills();
+}
+function skOpenMenu(id){
+  const s=skAll().find(x=>x.id===id);if(!s)return;
+  skMenuId=id;const on=rynSkillIds.indexOf(id)>=0;
+  $('#skMenuTitle').textContent=s.icon+' '+s.name;
+  $('#skMenuToggle').textContent=on?'⏸️ تعطيل':'✅ تفعيل';
+  $('#skMenuEdit').hidden=!s.custom;$('#skMenuDel').hidden=!s.custom;
+  $('#skMenu').hidden=false;
+}
+function skOpenEditor(id){
+  if(!id&&rynCustom.length>=SK_MAX_CUSTOM){alert('وصلت للحد الأقصى ('+SK_MAX_CUSTOM+' مهارة). احذف مهارة قديمة أول.');return}
+  skEditId=id||null;
+  const c=id?rynCustom.find(x=>x.id===id):null;
+  $('#skEditTitle').textContent=c?'تعديل المهارة':'مهارة جديدة';
+  $('#skName').value=c?c.name:'';$('#skDesc').value=c?(c.desc||''):'';$('#skText').value=c?c.text:'';
+  $('#skHint').textContent='';
+  $('#skEdit').hidden=false;
+}
+function skParseFile(txt,fname){
+  let name=String(fname||'').replace(/\.[^.]+$/,''),desc='',body=txt.replace(/\r\n/g,'\n').trim();
+  const m=body.match(/^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/);
+  if(m){
+    const clean=v=>v.trim().replace(/^["']|["']$/g,'');
+    const n=m[1].match(/^name:\s*(.+)$/m),d=m[1].match(/^description:\s*(.+)$/m);
+    if(n)name=clean(n[1]);if(d)desc=clean(d[1]);
+    body=m[2].trim();
   }
-  if(!rynSkillCatalog||!rynSkillCatalog.length){box.innerHTML='<small>ما قدرت أجيب قائمة المهارات هلق.</small>';return}
-  rynSkillIds=rynSkillIds.filter(id=>rynSkillCatalog.some(s=>s.id===id));
-  box.innerHTML=rynSkillCatalog.map(s=>{
-    const on=rynSkillIds.indexOf(s.id)>=0;
-    return '<button type="button" class="skill'+(on?' on':'')+'" data-sk="'+esc(s.id)+'"><i>'+(on?'✓':'')+'</i><span><b>'+esc(s.emoji)+' '+esc(s.label)+'</b><small>'+esc(s.desc)+'</small></span></button>';
-  }).join('');
+  if(!desc){const first=body.split('\n').map(x=>x.replace(/^[#>*\-\s]+/,'').trim()).find(x=>x);desc=first?first.slice(0,140):''}
+  return {name:name,desc:desc,text:body};
 }
 if($('#skillsBox'))$('#skillsBox').addEventListener('click',e=>{
-  const b=e.target.closest('.skill');if(!b)return;
-  const id=b.dataset.sk,i=rynSkillIds.indexOf(id);
-  if(i>=0)rynSkillIds.splice(i,1);else rynSkillIds.push(id);
-  try{localStorage.setItem('ryn_skills',JSON.stringify(rynSkillIds))}catch(_){}
-  renderSkills();
+  const btn=e.target.closest('.sk-act'),row=btn&&btn.closest('.sk-item');if(!row)return;
+  if(btn.dataset.a==='add')skToggle(row.dataset.id,true);else skOpenMenu(row.dataset.id);
 });
-if($('#rcClose'))$('#rcClose').onclick=()=>{$('#rcPanel').hidden=true};
-if($('#rcPanel'))$('#rcPanel').onclick=e=>{if(e.target===$('#rcPanel'))$('#rcPanel').hidden=true};
+if($('#skAdd'))$('#skAdd').onclick=()=>skOpenEditor(null);
+if($('#skMenu')){
+  $('#skMenu').onclick=e=>{if(e.target===$('#skMenu'))$('#skMenu').hidden=true};
+  $('#skMenuToggle').onclick=()=>{skToggle(skMenuId,rynSkillIds.indexOf(skMenuId)<0);$('#skMenu').hidden=true};
+  $('#skMenuEdit').onclick=()=>{$('#skMenu').hidden=true;skOpenEditor(skMenuId)};
+  $('#skMenuDel').onclick=()=>{
+    const c=rynCustom.find(x=>x.id===skMenuId);$('#skMenu').hidden=true;
+    if(!c||!confirm('حذف المهارة «'+c.name+'»؟'))return;
+    rynCustom=rynCustom.filter(x=>x.id!==c.id);rynSkillIds=rynSkillIds.filter(x=>x!==c.id);skSave();renderSkills();
+  };
+}
+if($('#skEdit')){
+  $('#skEdit').onclick=e=>{if(e.target===$('#skEdit'))$('#skEdit').hidden=true};
+  $('#skEditClose').onclick=()=>{$('#skEdit').hidden=true};
+  $('#skFileBtn').onclick=()=>$('#skFile').click();
+  $('#skFile').onchange=async e=>{
+    const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+    const hint=$('#skHint');
+    if(f.size>200000){hint.textContent='الملف كبير. المهارة لازم تكون ملف نصي صغير (أقل من 200KB).';return}
+    let t='';try{t=await f.text()}catch(_){hint.textContent='ما قدرت أقرا الملف.';return}
+    if(t.indexOf('\u0000')>=0){hint.textContent='هاد مو ملف نصي. ارفع ملف .md أو .txt.';return}
+    const p=skParseFile(t,f.name);
+    if(!$('#skName').value.trim())$('#skName').value=p.name.slice(0,60);
+    if(!$('#skDesc').value.trim())$('#skDesc').value=p.desc.slice(0,140);
+    $('#skText').value=p.text.slice(0,SK_MAX_TEXT);
+    hint.textContent=p.text.length>SK_MAX_TEXT?('اتقصّ النص لأول '+SK_MAX_TEXT+' حرف.'):('تم قراءة الملف: '+f.name);
+  };
+  $('#skSave').onclick=()=>{
+    const name=$('#skName').value.trim().slice(0,60),desc=$('#skDesc').value.trim().slice(0,140),text=$('#skText').value.trim().slice(0,SK_MAX_TEXT);
+    if(!name||!text){$('#skHint').textContent='لازم تكتب اسم وتعليمات للمهارة.';return}
+    if(skEditId){const c=rynCustom.find(x=>x.id===skEditId);if(c){c.name=name;c.desc=desc;c.text=text}}
+    else{
+      const id='c_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      rynCustom.push({id:id,name:name,desc:desc,text:text});
+      if(rynCustom.filter(c=>rynSkillIds.indexOf(c.id)>=0).length<SK_MAX_ACTIVE_CUSTOM)rynSkillIds.push(id);
+    }
+    skSave();$('#skEdit').hidden=true;renderSkills();
+  };
+}
+function setCuTab(t){
+  document.querySelectorAll('#cuTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  if($('#cuSkills'))$('#cuSkills').hidden=(t!=='skills');
+  if($('#cuMem'))$('#cuMem').hidden=(t!=='mem');
+}
+if($('#cuTabs'))$('#cuTabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setCuTab(b.dataset.tab)});
 
 /* ===== واجهة عربية / إنجليزية ===== */
 let rynUiLang=localStorage.getItem('ryn_ui_lang')||'ar';
@@ -3045,7 +3189,7 @@ const rynUiText={
  'اشترك · تواصل':['Subscribe · Contact','اشترك · تواصل'],
  'تابعني ←':['Follow me →','تابعني ←'],
  '💾 حفظ الصورة':['💾 Save image','💾 حفظ الصورة'],
- '🎛️ تخصيص: ذاكرة جهازك ومهارات Ryn code':['🎛️ Customize: device memory & Ryn code skills','🎛️ تخصيص: ذاكرة جهازك ومهارات Ryn code'],
+ '🎛️ تخصيص':['🎛️ Customize','🎛️ تخصيص'],'المهارات':['Skills','المهارات'],'الذاكرة':['Memory','الذاكرة'],
  '👤 اسمك وملف تخصيصك':['👤 Your name & profile','👤 اسمك وملف تخصيصك'],
  '📌 ذكريات محفوظة على هاتفك':['📌 Memories saved on your phone','📌 ذكريات محفوظة على هاتفك'],
  '💾 تنزيل الملف للهاتف':['💾 Download memory file','💾 تنزيل الملف للهاتف'],
@@ -5516,7 +5660,7 @@ def register(app, b):
         if emo_on:
             mem_prompt = EMO_PROMPT + mem_prompt
         if wm()["code"]:   # مهارات تخصيص: بس بوضع Ryn code (بتتحقق من القائمة المسموحة)
-            mem_prompt = build_skills_prompt(data.get("skills")) + mem_prompt
+            mem_prompt = build_skills_prompt(data.get("skills"), data.get("custom_skills")) + mem_prompt
         if str(data.get("modality") or "") == "voice":
             mem_prompt = (
                 "\n[وضع المحادثة الصوتية الحية (Live Voice): جاوب بأسلوب كلام منطوق طبيعي وسلس جداً كأنك عم تحكي صوتياً وجهاً لوجه مع صديقك. "
