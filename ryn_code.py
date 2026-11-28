@@ -236,14 +236,15 @@ class RynCode:
             return [c for c in self.chain(text_only) if not self._blocked(c, now)]
 
     # ---------- الاستدعاء ----------
-    def _call_gemini(self, model: str, contents, deep: bool) -> str:
+    def _call_gemini(self, model: str, contents, deep: bool, system_extra: str = "") -> str:
         b = self.b
+        system = b.get_system_prompt() + (("\n\n" + system_extra) if system_extra else "")
         last: Optional[BaseException] = None
         for thinking in (True, False):
             try:
                 resp = b.client.models.generate_content(
                     model=model, contents=contents,
-                    config=b.make_config(deep, b.get_system_prompt(), thinking, False, model=model))
+                    config=b.make_config(deep, system, thinking, False, model=model))
                 txt = getattr(resp, "text", None)
                 if txt:
                     return txt
@@ -255,28 +256,31 @@ class RynCode:
                 raise
         raise last or RuntimeError("Gemini فشل")
 
-    def _backend_for(self, c) -> Dict[str, Any]:
+    def _backend_for(self, c, system_extra: str = "") -> Dict[str, Any]:
         b = self.b
         kind = c[3]
+        suffix = ("\n\n" + system_extra) if system_extra else ""
         if kind == "groq":
-            return dict(b.GROQ_BACKEND)
+            be = dict(b.GROQ_BACKEND)
+            be["system"] = (be.get("system") or b.CODE_SYSTEM_PROMPT) + suffix
+            return be
         if kind == "or":
-            return {**b.OR_BACKEND, "prov": "custom", "match": (), "system": b.CODE_SYSTEM_PROMPT}
+            return {**b.OR_BACKEND, "prov": "custom", "match": (), "system": b.CODE_SYSTEM_PROMPT + suffix}
         if kind == "codestral":
             return {"name": "Codestral", "base": "https://codestral.mistral.ai/v1",
                     "key_env": "CODESTRAL_API_KEY", "timeout_fast": 60, "timeout_deep": 120,
-                    "system": b.CODE_SYSTEM_PROMPT}
+                    "system": b.CODE_SYSTEM_PROMPT + suffix}
         slug = kind.split(":", 1)[1]
         be = dict(b.free_api_backend(slug))
-        be["system"] = b.CODE_SYSTEM_PROMPT
+        be["system"] = b.CODE_SYSTEM_PROMPT + suffix
         be["max_tokens"] = 6000
         return be
 
-    def _call(self, c, contents, deep: bool) -> str:
+    def _call(self, c, contents, deep: bool, system_extra: str = "") -> str:
         if c[3] == "gemini":
-            return self._call_gemini(c[4], contents, deep)
+            return self._call_gemini(c[4], contents, deep, system_extra)
         model = c[4] or os.environ.get("CODESTRAL_MODEL", "codestral-latest")
-        return self.b._call_backend(self._backend_for(c), contents, deep, False, models=[model])
+        return self.b._call_backend(self._backend_for(c, system_extra), contents, deep, False, models=[model])
 
     # ---------- تسجيل النتائج ----------
     def _mark_success(self, c, tokens: int) -> None:
@@ -322,7 +326,8 @@ class RynCode:
         return m["reason"] if m.get("until", 0) > now else ("limit" if kind == "limit" else m["reason"])
 
     # ---------- التشغيل ----------
-    def ask(self, contents, deep: bool = True, progress=None, text_only: bool = True) -> Tuple[str, str]:
+    def ask(self, contents, deep: bool = True, progress=None, text_only: bool = True,
+            system_extra: str = "") -> Tuple[str, str]:
         """بيجرّب النماذج بالترتيب لحد ما واحد يجاوب. بيرجّع (الجواب، اسم الموديل يلي جاوب)."""
         started = self._clock()
         try:
@@ -348,7 +353,7 @@ class RynCode:
                 except Exception:
                     pass
             try:
-                ans = self._call(c, contents, deep)
+                ans = self._call(c, contents, deep, system_extra)
             except Exception as e:  # noqa: BLE001
                 reason = self._mark_failure(c, e)
                 tried.append("%s (%s)" % (c[1], STATE_LABELS.get(reason, reason)))

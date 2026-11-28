@@ -35,6 +35,7 @@ except Exception as _e:  # اختياري: الموقع بيشتغل بدونه�
     filegen = None
     print(f'filegen.py غير متاح: {_e}')
 
+from ryn_engineer import run as engineer_run  # محرّك الهندسة (بروتوكولات + فحص آلي + إصلاح ذاتي) لوضع Ryn code
 from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف
 
 log = logging.getLogger("web")
@@ -5510,8 +5511,9 @@ def register(app, b):
                     net_fail = " (الإنترنت ما اشتغل هلق، جاوبت من معلوماتي)"
             if not answer and is_code_mode:
                 try:
-                    answer, note = get_ryn_code(b).ask(contents, deep=True, text_only=b._text_only(contents),
-                                                       progress=lambda t: set_progress(job_id, t))
+                    answer, note = engineer_run(get_ryn_code(b), b, contents, text, text_only=b._text_only(contents),
+                                                progress=lambda t: set_progress(job_id, t),
+                                                cancelled=lambda: is_cancelled(job_id))
                     kind = "clean"
                 except Exception as e:
                     log.warning("Ryn code: كل السلسلة فشلت: %s", redact_secrets(str(e)[:200]))
