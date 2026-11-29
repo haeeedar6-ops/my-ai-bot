@@ -46,7 +46,7 @@ BASE = """You are Ryn code, a senior software engineer. Work like a careful prof
 2. Never invent APIs, packages, functions or flags. Prefer the standard library and well-known stable packages. If you are not sure something exists, say so or choose a safe alternative.
 3. Correctness first: handle empty/None/huge input, encoding, timeouts, partial failure and concurrency. Validate input. Use specific exceptions and clear error messages; no bare except and no silently swallowed errors.
 4. Secure by default: parameterized queries, output encoding, no eval/exec on input, no shell=True with user data, no hardcoded secrets (use environment variables), safe file paths, constant-time comparison for secrets, strong password hashing (bcrypt/argon2/scrypt), TLS verification on.
-5. Deliver complete runnable code: every import, no placeholders, no "..." and no "rest of the code here", no TODO stubs. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
+5. Deliver complete runnable code: every import, no placeholders, no "..." and no comments like "rest of the code stays the same" (any language, including Arabic). If a file is too long to output in full, use the github_patch SEARCH/REPLACE format with SMALL exact SEARCH snippets (3-15 lines copied verbatim from the original), never put the whole file inside SEARCH. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
 6. Before you answer, trace your code against the main example and one edge case, and check that every name is defined and every import is present. Fix what you find silently.
 7. Format: 1-2 lines of intro, then fenced code blocks with the language tag (one block per file; put the file path in the first line as a comment), then short notes: how to run, assumptions, limits. Answer in the user's language (for Arabic users: clear simple Arabic), keep identifiers in English.
 8. Do not write malware or code meant to attack systems the user does not own."""
@@ -56,12 +56,16 @@ DEBUGGING PROTOCOL:
 - Find the ROOT cause, not the symptom: quote the exact line or condition that fails and explain why.
 - Fix with the smallest correct change. Do not rewrite or reformat unrelated code and do not rename existing functions, routes or public names. Show the corrected function or file in full.
 - Mention other real bugs you noticed in the same code (briefly) without silently changing behavior.
+- Do not change sync code to async (or add concurrency) without handling the new race conditions: serialize writes or use write-to-temp-then-rename.
+- Fail closed: authentication or a secret that is silently skipped when its environment variable is unset is a bug.
 - End with how to verify the fix (a test or a command)."""
 
 SECURITY = """
 SECURITY REVIEW PROTOCOL (defensive: help the owner find and fix weaknesses in their own code; show only the minimal input that demonstrates a flaw, never a weaponized exploit):
 - Check systematically: injection (SQL/NoSQL/OS command/template), XSS/CSRF, authentication and authorization (IDOR, privilege escalation), sessions/JWT/cookie flags, secrets and key handling, SSRF/open redirect, path traversal and unsafe uploads, insecure deserialization, XXE, race conditions, crypto misuse (weak hash, static IV/salt, predictable randomness), sensitive data in logs or errors, CORS/header misconfiguration, DoS (unbounded input, ReDoS), insecure defaults, risky dependencies.
 - Scanner leads (if listed below) are leads, not truth: confirm or dismiss each one explicitly.
+- Report a vulnerability only if untrusted input can really reach it; say how. Do not claim fixes for threats that are not reachable (for example sanitizing data the server itself wrote).
+- When you add rate limiting, remember that behind a reverse proxy (Render, Heroku, nginx) the client IP needs trust-proxy configuration or every user shares one limit. Say which new packages must be installed.
 - Report: a short summary table (ID | severity Critical/High/Medium/Low | location | issue), then for each finding: why it is exploitable (a realistic scenario), the fixed code, and how to verify the fix. Order by severity. If an area is clean, say so; do not pad with trivia.
 - Finish with the complete patched code, one block per file, keeping every existing function name, route and behavior that is not part of a fix."""
 
@@ -367,7 +371,12 @@ _CONT_MARK = re.compile(r"\s*\[\[CONTINUE\]\]\s*$")
 
 def needs_continuation(ans: str) -> bool:
     a = ans or ""
-    return a.count("```") % 2 == 1 or bool(_CONT_MARK.search(a))
+    if a.count("```") % 2 == 1 or _CONT_MARK.search(a):
+        return True
+    # باتش GitHub مفتوح ما انسكّر
+    opens = len(re.findall(r"<github_(?:patch|create)\b[^>]*>", a, re.I))
+    closes = len(re.findall(r"</github_(?:patch|create)>", a, re.I))
+    return opens > closes
 
 
 def _trim_overlap(ans: str, more: str) -> str:
@@ -379,20 +388,158 @@ def _trim_overlap(ans: str, more: str) -> str:
 
 
 def stitch(ans: str, more: str) -> str:
+    """بيلصق الإكمال بآخر الجواب. بيعالج: علامة [[CONTINUE]]، سور كود أُعيد فتحو، تكرار أسطر،
+    والنموذج اللي بيكمّل من نص السطر وبيبدأ بـ "..." أو بيعيد آخر كلمات (تجربة حقيقية: "? parsed" + "...parsed,")."""
     ans = _CONT_MARK.sub("", ans or "").rstrip("\n")
     more = (more or "").lstrip("\n")
     if ans.count("```") % 2 == 1:   # كنا جوّا كتلة كود
         more = re.sub(r"^\s*```[A-Za-z0-9_+#.\-]*[ \t]*\n", "", more, count=1)
-    more = _trim_overlap(ans, more)
-    return ans + "\n" + more
+    more = re.sub(r"^[ \t]*(?:\.{3}|…)[ \t]?", "", more, count=1)   # "...parsed," -> "parsed,"
+    # تكرار على مستوى الحرف (الجواب انقطع بنص سطر والإكمال أعاد آخر كلماتو)
+    tail = ans[-200:]
+    for k in range(min(200, len(tail), len(more)), 3, -1):
+        if tail.endswith(more[:k]) and more[:k].strip():
+            return ans + more[k:]
+    return ans + "\n" + _trim_overlap(ans, more)
 
 
 def continue_prompt(ans: str) -> str:
     tail = "\n".join((ans or "").rstrip().splitlines()[-12:])
     return ("Your answer was cut off. The last lines you wrote were:\n```\n" + tail + "\n```\n"
-            "Continue EXACTLY from the next line. Do not repeat anything and do not re-introduce the answer. "
-            "If you were inside a code block, continue the code directly (no new opening fence) and close the block when done; "
-            "then finish the remaining files and notes. If everything is complete, reply with a single closing fence.")
+            "Continue from the exact character where it stopped (even in the middle of a line). Do NOT start with '...', do not repeat "
+            "anything you already wrote and do not re-introduce the answer. If you were inside a code block, continue the code directly "
+            "(no new opening fence) and close the block when done; if you were inside a github_patch, finish the current SEARCH/REPLACE "
+            "block and close it with </github_patch>. Then finish the remaining files and notes. If everything is complete, reply with a "
+            "single closing fence.")
+
+
+# ---------------------------------------------------------------------------
+# فاحصات مأخوذة من تجربة حقيقية: اختصار الكود، حذف مسارات، باتش ناقص، تبعيات جديدة
+# ---------------------------------------------------------------------------
+_ABBREV = re.compile(
+    r"(?:^|\s)(?://|#|/\*|\*|<!--|--)\s*(?:.*?)(?:"
+    r"rest\s+of\s+(?:the\s+)?(?:code|file|routes?|implementation|functions?)|remaining\s+(?:code|routes?|implementation)|"
+    r"existing\s+code|same\s+as\s+(?:before|above|original)|(?:stays?|remains?)\s+(?:the\s+)?same|code\s+continues|"
+    r"باقي\s+(?:الكود|الملف|الدوال|المسارات)|بقية\s+(?:الكود|الملف)|يبقى\s+كما\s+هو|تبقى\s+كما\s+هي|نفس\s+الكود)", re.I)
+_ELLIPSIS_LINE = re.compile(r"^\s*(?:(?://|#)\s*)?(?:\.{3}|…)\s*$|^\s*/\*\s*(?:\.{3}|…)\s*\*/\s*$")
+
+
+def find_placeholders(code: str, lang: str = "", user_text: str = "") -> List[Tuple[int, str]]:
+    """أسطر بتدل إنو الكود مختصر ("باقي الكود يبقى كما هو"). بنتجاهل الأسطر الموجودة أصلاً بكود المستخدم."""
+    out: List[Tuple[int, str]] = []
+    for i, ln in enumerate((code or "").splitlines(), 1):
+        if not ln.strip() or (user_text and ln.strip() in user_text):
+            continue
+        if _ABBREV.search(ln) or (_ELLIPSIS_LINE.match(ln) and not (lang == "python" and ln.strip() in ("...", "…"))):
+            out.append((i, ln.strip()[:100]))
+    return out
+
+
+_ROUTE_RE = re.compile(r"""\b(?:app|router|server)\.(get|post|put|patch|delete|all|use)\(\s*(['"`])([^'"`]+)\2""")
+_FUNC_DECL = re.compile(r"""\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(""")
+_FUNC_ARROW = re.compile(r"""\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>""")
+_REMOVE_INTENT = re.compile(
+    r"احذف|شيل|امسح|ازل|أزل|حذف|غيّ?ر اسم|(?<![.\w])(?:remove|delete|drop|rename|get rid of)(?![\w(.'\":=])", re.I)
+
+
+def _wants_removal(text: str) -> bool:
+    """هل المستخدم طلب يشيل/يغيّر شي؟ (بنفحص النثر بس، مو أسماء مثل app.delete داخل الكود)"""
+    return bool(_REMOVE_INTENT.search(_FENCE.sub("", text or "")))
+
+
+def contract_of(text: str) -> Tuple[set, set]:
+    """(المسارات، الدوال) بكود JS/Express: بنستعملها نتأكد إنو التعديل ما شال شي موجود."""
+    routes = {"%s %s" % (m.group(1).upper(), m.group(3)) for m in _ROUTE_RE.finditer(text or "")}
+    funcs = set(_FUNC_DECL.findall(text or "")) | set(_FUNC_ARROW.findall(text or ""))
+    return routes, funcs
+
+
+def js_contract_issues(user_text: str, js_codes: List[str]) -> List[str]:
+    """إذا الجواب ملف كامل (فيه 60%+ من مسارات/دوال الأصل) بس ناقصو شي: غالباً اختصر أو شال ميزة."""
+    if not js_codes or _wants_removal(user_text):
+        return []
+    or_r, or_f = contract_of(user_text)
+    total = len(or_r) + len(or_f)
+    if total < 4:
+        return []
+    best = None
+    for code in js_codes:
+        r, f = contract_of(code)
+        kept = len(or_r & r) + len(or_f & f)
+        if best is None or kept > best[0]:
+            best = (kept, r, f)
+    kept, r, f = best
+    if kept < 0.6 * total or kept >= total:
+        return []
+    missing = sorted(or_r - r) + sorted(or_f - f)
+    return ["contract: the new full file drops existing routes/functions (%d of %d): %s. Output the whole file, "
+            "or use the github_patch format with small SEARCH snippets" % (len(missing), total, ", ".join(missing[:8]))]
+
+
+def _norm(t: str) -> str:
+    return "\n".join(x.rstrip() for x in (t or "").replace("\r\n", "\n").split("\n"))
+
+
+def validate_patches(ans: str, user_text: str = "") -> List[str]:
+    """تحقق من بلوكات <github_patch>: مسكّرة، فيها SEARCH/====/REPLACE، وSEARCH صغير ومطابق حرفياً للأصل."""
+    issues: List[str] = []
+    a = ans or ""
+    if len(re.findall(r"<github_patch\b[^>]*>", a, re.I)) > len(re.findall(r"</github_patch>", a, re.I)):
+        issues.append("patch: github_patch is not closed (missing </github_patch>); the patch was cut off")
+    orig = _norm(user_text)
+    for m in re.finditer(r"<github_patch\b[^>]*>(.*?)(?:</github_patch>|\Z)", a, re.S | re.I):
+        body = m.group(1).replace("\r\n", "\n")
+        n_search = len(re.findall(r"<<<<\s*SEARCH", body))
+        pairs = re.findall(r"<<<<\s*SEARCH\s*\n(.*?)\n====\n(.*?)\n>>>>\s*REPLACE", body, re.S)
+        if not n_search:
+            issues.append("patch: github_patch has no <<<< SEARCH ... ==== ... >>>> REPLACE block")
+        elif len(pairs) < n_search:
+            issues.append("patch: a SEARCH block has no ==== separator or no >>>> REPLACE end marker")
+        for srch, _new in pairs:
+            n = srch.count("\n") + 1
+            if n > 60:
+                issues.append("patch: a SEARCH block is %d lines long; use a small exact snippet (3-15 lines), never the whole file" % n)
+                continue
+            first = next((x.strip() for x in srch.splitlines() if x.strip()), "")
+            if first and first in user_text and _norm(srch) not in orig:
+                issues.append("patch: SEARCH text does not match the original code exactly (starts with: %s); copy the lines verbatim" % first[:60])
+    return issues
+
+
+_NODE_BUILTINS = {"fs", "path", "http", "https", "os", "crypto", "util", "events", "stream", "url", "assert", "child_process",
+                  "zlib", "readline", "net", "tls", "dns", "buffer", "querystring", "timers", "vm", "worker_threads",
+                  "cluster", "perf_hooks", "string_decoder", "process", "module", "http2", "dgram", "v8", "tty"}
+_REQ_RE = re.compile(r"""require\(\s*['"]([^'"./][^'"]*)['"]\s*\)|\bfrom\s+['"]([^'"./][^'"]*)['"]""")
+
+
+def new_dependencies(user_text: str, blocks: List[Block]) -> List[str]:
+    """حزم طرف تالت استعملها الجواب وما كانت بكود المستخدم (لازم تنضاف لـ package.json / requirements.txt)."""
+    found: List[str] = []
+    for b in blocks:
+        if b.lang == "js":
+            for m in _REQ_RE.finditer(b.code):
+                name = m.group(1) or m.group(2)
+                root = "/".join(name.split("/")[:2]) if name.startswith("@") else name.split("/")[0]
+                if root.startswith("node:") or root in _NODE_BUILTINS:
+                    continue
+                if ("'%s'" % root) in user_text or ('"%s"' % root) in user_text:
+                    continue
+                if root not in found:
+                    found.append(root)
+        elif b.lang == "python":
+            try:
+                tree = ast.parse(textwrap.dedent(b.code))
+            except SyntaxError:
+                continue
+            std = getattr(__import__("sys"), "stdlib_module_names", set())
+            for n in ast.walk(tree):
+                mods = [a.name for a in n.names] if isinstance(n, ast.Import) else \
+                    ([n.module] if isinstance(n, ast.ImportFrom) and n.level == 0 and n.module else [])
+                for mod in mods:
+                    root = mod.split(".")[0]
+                    if root and root not in std and root not in found and not re.search(r"\b(import|from)\s+%s\b" % re.escape(root), user_text):
+                        found.append(root)
+    return found[:8]
 
 
 # ---------------------------------------------------------------------------
@@ -411,6 +558,7 @@ class Report:
     scanned: bool = False
     n_blocks: int = 0
     dismissed: List[str] = field(default_factory=list)
+    new_deps: List[str] = field(default_factory=list)
 
 
 def _defines(code: str) -> set:
@@ -426,14 +574,27 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
     rep.n_blocks = len(blocks)
     for b in blocks:
         if not b.closed:
-            rep.issues.append("block %d (%s) is cut off: the code fence was never closed" % (b.index + 1, b.lang or "?"))
+            rep.issues.append("syntax: block %d (%s) is cut off: the code fence was never closed" % (b.index + 1, b.lang or "?"))
         st, msg = check_syntax(b.lang, b.code)
         if st == "ok":
             rep.checked[b.lang] = rep.checked.get(b.lang, 0) + 1
         elif st == "error":
-            rep.issues.append("block %d (%s): %s" % (b.index + 1, b.lang, msg))
+            rep.issues.append("syntax: block %d (%s): %s" % (b.index + 1, b.lang, msg))
         elif b.lang and b.lang not in rep.unchecked and b.lang not in ("text", "txt", "markdown", "md", "diff", "console"):
             rep.unchecked.append(b.lang)
+    editing = kind in ("write", "fix", "security")
+    if editing:
+        # كود مختصر ("باقي الكود يبقى كما هو"): أخطر عيب لأنو بيحذف ميزات بصمت
+        for b in blocks:
+            if b.lang in ("diff", "markdown", "md", "text", "txt", "console"):
+                continue
+            for ln, snippet in find_placeholders(b.code, b.lang, user_text)[:2]:
+                rep.issues.append("abbreviated: block %d (%s) line %d is a placeholder instead of real code: %s"
+                                  % (b.index + 1, b.lang, ln, snippet))
+        if "<github_patch" in (ans or ""):
+            rep.issues += validate_patches(ans, user_text)
+    if kind in ("fix", "security"):
+        rep.issues += js_contract_issues(user_text, [b.code for b in blocks if b.lang == "js"])
     # نطاق الفحص الأمني: بالكتابة كل الكتل، وبالتصحيح/الفحص الكتلة الأخيرة بس (لأنو الشرح فيه "قبل" فيه ثغرات)
     scope = blocks if kind == "write" else blocks[-1:]
     for b in scope:
@@ -446,11 +607,11 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
             if G.SEV.get(f.sev, 0) >= 2:
                 rep.high.append(f)
                 if kind == "write":
-                    rep.issues.append("security, block %d (%s) line %d: [%s] %s - %s"
+                    rep.issues.append("security: block %d (%s) line %d: [%s] %s - %s"
                                       % (b.index + 1, b.lang, f.line, f.sev.upper(), f.rule, f.msg))
             elif G.SEV.get(f.sev, 0) == 1:
                 rep.medium += 1
-    # حارس العقد: التصحيح ما لازم يشيل دوال/مسارات المستخدم (بس لو الجواب ملف كامل مو مقطع)
+    # حارس العقد بايثون: التصحيح ما لازم يشيل دوال/مسارات المستخدم (بس لو الجواب ملف كامل مو مقطع)
     if kind in ("fix", "security") and orig_py:
         pys = [b for b in blocks if b.lang == "python" and check_syntax("python", b.code)[0] == "ok"]
         if pys:
@@ -464,6 +625,11 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
                             rep.issues.append("contract: %s - %s (%s)" % (f.rule, f.msg, f.func))
                 except Exception as e:  # noqa: BLE001
                     log.warning("ryn_engineer: diff_gate فشل: %s", e)
+    if editing:
+        try:
+            rep.new_deps = new_dependencies(user_text, blocks)
+        except Exception as e:  # noqa: BLE001
+            log.warning("ryn_engineer: فحص التبعيات فشل: %s", e)
     return rep
 
 
@@ -477,6 +643,7 @@ def repair_prompt(rep: Report) -> str:
     parts.append("")
     parts.append("Fix every real problem and return the COMPLETE corrected answer in the same format "
                  "(all files in full, no placeholders, keep existing function and route names). "
+                 "If the file is too long to write in full, use the github_patch format with SMALL exact SEARCH snippets instead. "
                  "If a reported problem is a false alarm (for example an intentional fragment), reply with exactly: OK")
     return "\n".join(parts)
 
@@ -494,20 +661,27 @@ def fix_defects_prompt(defects: List[str]) -> str:
 def footer(rep: Report, kind: str) -> str:
     if not rep.n_blocks or kind in ("explain", "review"):
         return ""
-    lines = ["", "---", "🔎 **فحص Ryn code**"]
+    by0 = lambda pre: any(i.startswith(pre) for i in rep.issues)  # noqa: E731
+    critical = by0("abbreviated:") or by0("patch:") or by0("contract:")
+    lines = ["", "---", "🔎 **فحص Ryn code**" + (" — ⛔ لا تستعمل الجواب كما هو" if critical else "")]
     if rep.checked:
         lines.append("✅ الصيغة سليمة: " + "، ".join(_LANG_NAMES.get(k, k) for k in sorted(rep.checked)))
-    syntax_left = [i for i in rep.issues if not i.startswith(("security", "contract"))]
-    if syntax_left:
-        lines.append("⚠️ بقي بالصيغة: " + syntax_left[0][:160])
-    contract_left = [i for i in rep.issues if i.startswith("contract")]
-    if contract_left:
-        lines.append("⚠️ ممكن التعديل غيّر شي موجود: " + contract_left[0][:160])
+    by = lambda pre: [i[len(pre):].strip() for i in rep.issues if i.startswith(pre)]  # noqa: E731
+    if by("syntax:"):
+        lines.append("⚠️ بقي بالصيغة: " + by("syntax:")[0][:160])
+    if by("abbreviated:"):
+        lines.append("⛔ الكود مختصر (فيه أسطر بدل الكود الحقيقي)، لا تستعملو كما هو: " + by("abbreviated:")[0][:140])
+    if by("patch:"):
+        lines.append("⛔ الباتش مو سليم، ما رح ينطبق: " + by("patch:")[0][:160])
+    if by("contract:"):
+        lines.append("⚠️ ممكن التعديل شال شي موجود: " + by("contract:")[0][:170])
     if rep.scanned:
         if rep.high:
             lines.append("⛔ باقي: " + "؛ ".join("%s (سطر %d)" % (f.rule, f.line) for f in rep.high[:3]))
         else:
             lines.append("✅ ما لقيت أنماط ثغرات واضحة بالفحص الآلي" + (" (%d ملاحظة متوسطة)" % rep.medium if rep.medium else ""))
+    if rep.new_deps:
+        lines.append("ℹ️ تبعيات جديدة لازم تثبّتها: " + "، ".join(rep.new_deps))
     if rep.dismissed:
         lines.append("ℹ️ الفحص الآلي لقى ملاحظة والنموذج اعتبرها إنذار كاذب: " + rep.dismissed[0][:120])
     if rep.unchecked:
@@ -634,6 +808,12 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             log.warning("ryn_engineer: المراجعة فشلت: %s", str(e)[:160])
 
     final = ans.rstrip() + "\n" + footer(rep, kind)
+    risky = [i for i in rep.issues if i.startswith(("abbreviated:", "patch:", "contract:", "syntax:"))]
+    if risky and re.search(r"<github_(?:patch|create|delete)\b", final, re.I):
+        # ما منرفع ملف مختصر/باتش مكسور على مستودعك بدون ما تشوف: منعطّل الوسوم ومنخبّرك
+        final = re.sub(r"<(/?)github_(patch|create|delete)\b", r"‹\1github_\2", final, flags=re.I)
+        final = final.rstrip() + "\n🛑 عطّلت تطبيق تعديلات GitHub تلقائياً لأنو الفحص لقى مشاكل بالجواب (فوق). اطلب من Ryn يعيد الجواب، وبعدها طبّق."
+        flags.append("عطّل تطبيق GitHub")
     if skipped:
         final = final.rstrip() + "\nℹ️ ما قدرت أكمل: %s (حدود النماذج أو انتهى الوقت)." % "، ".join(skipped)
     if flags:
