@@ -302,5 +302,129 @@ class TestRun(unittest.TestCase):
         self.assertIn("DATA", rc.calls[0]["system"])
 
 
+EXPRESS_ORIG = """const express = require('express');
+const app = express();
+app.get('/a', (req, res) => res.send('a'));
+app.post('/b', (req, res) => res.send('b'));
+app.put('/c', (req, res) => res.send('c'));
+app.delete('/d', (req, res) => res.send('d'));
+function helper() { return 1; }
+module.exports = app;
+"""
+USER_EXPRESS = "صحح الأخطاء واكتشف ثغرات بهالملف\n```js\n" + EXPRESS_ORIG + "```"
+DRAFT_ABBREVIATED = ("```js\nconst express = require('express');\nconst rateLimit = require('express-rate-limit');\nconst app = express();\n"
+                     "app.get('/a', (req, res) => res.send('a'));\napp.post('/b', (req, res) => res.send('b'));\n"
+                     "app.put('/c', (req, res) => res.send('c'));\nfunction helper() { return 1; }\n"
+                     "// باقي الكود (routes) يبقى كما هو\nmodule.exports = app;\n```")
+FULL_FIXED = ("```js\nconst express = require('express');\nconst app = express();\n"
+              "app.get('/a', (req, res) => res.send('a'));\napp.post('/b', (req, res) => res.send('b'));\n"
+              "app.put('/c', (req, res) => res.send('c'));\napp.delete('/d', (req, res) => res.send('d'));\n"
+              "function helper() { return 1; }\nmodule.exports = app;\n```")
+
+
+class TestRealWorldRegressions(unittest.TestCase):
+    """حالات انكشفت بتجربة حقيقية: Ryn code سلّم ملف مختصر + باتش ناقص + دمج إكمال مكسور."""
+
+    def test_stitch_midline_continuation_with_ellipsis(self):
+        out = E.stitch("expenses: Array.isArray(parsed.expenses) ? parsed", "...parsed.expenses : [],\n    next: 1")
+        self.assertEqual(out, "expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],\n    next: 1")
+
+    def test_stitch_does_not_eat_legit_text(self):
+        self.assertEqual(E.stitch("a = 1\n", "b = 2"), "a = 1\nb = 2")
+
+    def test_unclosed_github_patch_needs_continuation(self):
+        self.assertTrue(E.needs_continuation('<github_patch path="a.js" commit="x">\n<<<< SEARCH\nfoo\n'))
+        self.assertFalse(E.needs_continuation('<github_patch path="a.js" commit="x">\n<<<< SEARCH\nfoo\n====\nbar\n>>>> REPLACE\n</github_patch>'))
+
+    def test_patch_validator(self):
+        user = "```js\nfunction load() {\n  return 1;\n}\nfunction save() {\n  return 2;\n}\n```"
+        good = ('<github_patch path="s.js" commit="x">\n<<<< SEARCH\nfunction load() {\n  return 1;\n}\n====\n'
+                'function load() {\n  return 3;\n}\n>>>> REPLACE\n</github_patch>')
+        self.assertEqual(E.validate_patches(good, user), [])
+        self.assertTrue(any("not closed" in i for i in E.validate_patches(good.replace("</github_patch>", ""), user)))
+        no_repl = '<github_patch path="s.js" commit="x">\n<<<< SEARCH\nfunction load() {\n  return 1;\n}\n</github_patch>'
+        self.assertTrue(any("REPLACE" in i or "====" in i for i in E.validate_patches(no_repl, user)))
+        big = '<github_patch path="s.js" commit="x">\n<<<< SEARCH\n' + "\n".join("line %d" % i for i in range(90)) + "\n====\nx\n>>>> REPLACE\n</github_patch>"
+        self.assertTrue(any("lines long" in i for i in E.validate_patches(big, user)))
+        mismatch = good.replace("return 1;", "return 99;")
+        self.assertTrue(any("does not match" in i for i in E.validate_patches(mismatch, user)))
+        unknown_original = good.replace("function load()", "function other()")
+        self.assertEqual([i for i in E.validate_patches(unknown_original, user) if "does not match" in i], [])
+
+    def test_placeholders(self):
+        self.assertTrue(E.find_placeholders("a()\n// باقي الكود يبقى كما هو\n", "js"))
+        self.assertTrue(E.find_placeholders("a()\n// rest of the code stays the same\n", "js"))
+        self.assertTrue(E.find_placeholders("def f():\n    # ... rest of the implementation\n", "python"))
+        self.assertTrue(E.find_placeholders("a()\n// ...\n", "js"))
+        self.assertEqual(E.find_placeholders("class A:\n    def f(self): ...\n", "python"), [])
+        self.assertEqual(E.find_placeholders("def f():\n    ...\n", "python"), [])
+        self.assertEqual(E.find_placeholders("a()\n// باقي الكود يبقى كما هو\n", "js", "// باقي الكود يبقى كما هو"), [])
+
+    def test_js_contract_gate(self):
+        user = USER_EXPRESS
+        issues = E.js_contract_issues(user, [E.extract_blocks(DRAFT_ABBREVIATED)[0].code])
+        self.assertTrue(issues and "DELETE /d" in issues[0])
+        self.assertEqual(E.js_contract_issues(user, [E.extract_blocks(FULL_FIXED)[0].code]), [])
+        self.assertEqual(E.js_contract_issues(user, ["app.get('/a', f);\n"]), [])     # مقطع فقط: مو ملف كامل
+        self.assertEqual(E.js_contract_issues("احذف المسار d\n" + user, [E.extract_blocks(DRAFT_ABBREVIATED)[0].code]), [])
+
+    def test_new_dependencies(self):
+        bl = E.extract_blocks("```js\nconst rl = require('express-rate-limit');\nconst fs = require('fs');\nconst x = require('./local');\n```")
+        self.assertEqual(E.new_dependencies("", bl), ["express-rate-limit"])
+        self.assertEqual(E.new_dependencies("const rl = require('express-rate-limit');", bl), [])
+        py = E.extract_blocks("```python\nimport os\nimport requests\nfrom flask import Flask\n```")
+        self.assertEqual(E.new_dependencies("", py), ["requests", "flask"])
+
+    def test_abbreviated_file_is_repaired_and_reported(self):
+        rc, (ans, note) = run([DRAFT_ABBREVIATED, FULL_FIXED], USER_EXPRESS)
+        self.assertEqual(len(rc.calls), 2)
+        p = last_user_text(rc.calls[1])
+        self.assertIn("abbreviated", p)
+        self.assertIn("contract", p)
+        self.assertIn("app.delete('/d'", ans)
+        self.assertNotIn("باقي الكود", ans)
+        self.assertIn("صحّح نفسو", note)
+
+    def test_abbreviated_file_that_stays_abbreviated_is_flagged_loudly(self):
+        rc, (ans, note) = run([DRAFT_ABBREVIATED, DRAFT_ABBREVIATED, DRAFT_ABBREVIATED], USER_EXPRESS)
+        self.assertIn("⛔ الكود مختصر", ans)
+        self.assertIn("ممكن التعديل شال شي موجود", ans)
+
+    def test_new_dependency_is_announced_in_footer(self):
+        rc, (ans, note) = run([FULL_FIXED.replace("const app", "const rl = require('express-rate-limit');\nconst app")], USER_EXPRESS)
+        self.assertIn("تبعيات جديدة لازم تثبّتها: express-rate-limit", ans)
+
+    def test_broken_github_tags_are_neutralized_so_nothing_is_pushed(self):
+        broken = ('<github_create path="server.js" commit="fix">\n' + DRAFT_ABBREVIATED.replace("```js\n", "").replace("\n```", "")
+                  + '\n</github_create>\n\n' + DRAFT_ABBREVIATED)
+        rc, (ans, note) = run([broken, broken, broken], USER_EXPRESS)
+        self.assertNotIn("<github_create", ans)
+        self.assertNotIn("</github_create", ans)
+        self.assertIn("🛑 عطّلت تطبيق تعديلات GitHub", ans)
+        self.assertIn("⛔ لا تستعمل الجواب كما هو", ans)
+        self.assertIn("عطّل تطبيق GitHub", note)
+
+    def test_valid_github_patch_is_left_alone(self):
+        user = "صحح هالكود\n```js\nfunction load() {\n  return 1;\n}\nfunction save() {\n  return 2;\n}\n```"
+        good = ('<github_patch path="s.js" commit="x">\n<<<< SEARCH\nfunction load() {\n  return 1;\n}\n====\n'
+                'function load() {\n  return 3;\n}\n>>>> REPLACE\n</github_patch>')
+        rc, (ans, note) = run([good], user)
+        self.assertIn("<github_patch", ans)
+        self.assertNotIn("🛑", ans)
+
+    def test_truncated_patch_is_continued_and_stitched_cleanly(self):
+        user = "صحح هالكود\n```js\nfunction load() {\n  const a = parsed.expenses;\n  return a;\n}\nfunction save(x) {\n  return x;\n}\n```"
+        part1 = ('<github_patch path="s.js" commit="fix">\n<<<< SEARCH\nfunction load() {\n  const a = parsed.expenses;\n  return a;\n}\n====\n'
+                 'function load() {\n  const a = Array.isArray(parsed.expenses) ? parsed')
+        part2 = '...parsed.expenses : [];\n  return a;\n}\n>>>> REPLACE\n</github_patch>'
+        rc, (ans, note) = run([part1, part2], user)
+        self.assertEqual(len(rc.calls), 2)
+        self.assertIn("? parsed.expenses : [];", ans)
+        self.assertNotIn("parsed...", ans)
+        self.assertNotIn("parsedparsed", ans)
+        self.assertEqual(E.validate_patches(ans, user), [])
+        self.assertIn("كمّل الكود", note)
+
+
 if __name__ == "__main__":
     unittest.main()
