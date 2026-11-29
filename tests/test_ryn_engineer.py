@@ -426,5 +426,104 @@ class TestRealWorldRegressions(unittest.TestCase):
         self.assertIn("كمّل الكود", note)
 
 
+ORIG_SERVER = """const express = require('express');
+const { verifyToken, getJwtSecret } = require('./middleware/auth');
+const { chatRyn, analyzeExpenses } = require('./services/ai');
+const app = express();
+app.get('/api/a', verifyToken, (req, res) => res.send('a'));
+module.exports = app;
+"""
+USER_SERVER = "صحح الأخطاء بملف server.js\n```js\n" + ORIG_SERVER + "```"
+BAD_PATCH = ('الحل: نعرّف الدوال داخل الملف.\n\n```github_patch\n<github_patch path="server.js" commit="Fix missing imports">\n<<<< SEARCH\n'
+             "const { verifyToken, getJwtSecret } = require('./middleware/auth');\n"
+             "const { chatRyn, analyzeExpenses } = require('./services/ai');\n====\n"
+             "// Placeholder values - replace with real implementations if needed later.\n"
+             "const JWT_SECRET = process.env.JWT_SECRET || 'default-secret-change-me';\n"
+             "function getJwtSecret() { return JWT_SECRET; }\n"
+             "function verifyToken(req, res, next) { next(); }\n"
+             "function chatRyn() { /* no\u2011op */ }\n"
+             "function analyzeExpenses() { /* no\u2011op */ }\n"
+             ">>>> REPLACE\n</github_patch>\n```\n\n```bash\nnpm install\nnode server.js\n```\n")
+GOOD_PATCH = ('الملفات ./middleware/auth و ./services/ai مو موجودة بالمحادثة؛ ما فيني أعرف إذا موجودة بمشروعك. هاد باتش للسرّ بس:\n\n'
+              '<github_patch path="server.js" commit="Require JWT_SECRET">\n<<<< SEARCH\nconst app = express();\n====\n'
+              "const JWT_SECRET = process.env.JWT_SECRET;\nif (!JWT_SECRET) throw new Error('JWT_SECRET is required');\n"
+              "const app = express();\n>>>> REPLACE\n</github_patch>\n")
+
+
+class TestFakeStubRegression(unittest.TestCase):
+    """رد حقيقي سيئ: Ryn code زوّر وحدات ناقصة بدوال فاضية وسرّ افتراضي معروف وقال "آمن"."""
+
+    def test_stub_patch_with_fallback_secret_is_flagged(self):
+        rep = E.analyze(BAD_PATCH, "fix", None, USER_SERVER)
+        text = "\n".join(rep.issues)
+        self.assertIn("abbreviated:", text)
+        self.assertIn("secret-fallback", text)
+        self.assertEqual((rep.patches, rep.patches_verified), (1, 1))
+        self.assertEqual(rep.n_blocks, 1)          # بلوك "npm install" مو كود مسلَّم
+        self.assertEqual(rep.checked, {})
+        f = E.footer(rep, "fix")
+        self.assertIn("⛔ لا تستعمل الجواب كما هو", f)
+        self.assertNotIn("الصيغة سليمة: Bash", f)
+
+    def test_without_original_the_replace_text_is_still_scanned(self):
+        rep = E.analyze(BAD_PATCH, "fix", None, "صحح الأخطاء بملف server.js")
+        self.assertTrue(any(i.startswith("security:") and "secret-fallback" in i for i in rep.issues))
+        self.assertIn("ما قدرت أطبّق الباتش افتراضياً", E.footer(E.analyze(GOOD_PATCH, "fix", None, "صحح بملف server.js"), "fix"))
+
+    def test_run_repairs_the_fake_stub_answer(self):
+        rc, (ans, note) = run([BAD_PATCH, GOOD_PATCH], USER_SERVER)
+        self.assertEqual(len(rc.calls), 2)
+        self.assertIn("secret-fallback", last_user_text(rc.calls[1]))
+        self.assertNotIn("default-secret", ans)
+        self.assertIn("طبّقت الباتش افتراضياً", ans)
+        self.assertIn("<github_patch", ans)
+        self.assertIn("صحّح نفسو", note)
+
+    def test_protocol_forbids_faking_missing_modules(self):
+        rc, _ = run([GOOD_PATCH], USER_SERVER)
+        sysmsg = rc.calls[0]["system"]
+        self.assertIn("Never fake a missing module", sysmsg)
+        self.assertIn("just because it was not shown", sysmsg)
+
+    def test_secret_fallback_rule(self):
+        hit = ["const s = process.env.JWT_SECRET || 'x-secret';", 'const s = process.env.API_KEY ?? "abc";',
+               "x = os.environ.get('JWT_SECRET', 'dev')", "x = os.getenv('API_KEY', 'abc')", "x = os.environ['TOKEN'] or 'zzz'"]
+        miss = ["const p = process.env.PORT || 3000;", "const s = process.env.JWT_SECRET;", "x = os.environ.get('DEBUG', '1')",
+                "const s = process.env.JWT_SECRET || '';"]
+        for ln in hit:
+            self.assertTrue([f for f in E.secret_scan(ln) if f.rule == "secret-fallback"], ln)
+        for ln in miss:
+            self.assertEqual([f for f in E.secret_scan(ln) if f.rule == "secret-fallback"], [], ln)
+
+    def test_patch_apply_problems(self):
+        user = "```js\nfoo();\nbar();\nfoo();\n```"
+        twice = '<github_patch path="a.js" commit="x">\n<<<< SEARCH\nfoo();\n====\nbaz();\n>>>> REPLACE\n</github_patch>'
+        self.assertTrue(any("appears 2 times" in i for i in E.analyze(twice, "fix", None, user).issues))
+        breaks = '<github_patch path="a.js" commit="x">\n<<<< SEARCH\nbar();\n====\nconst = ;\n>>>> REPLACE\n</github_patch>'
+        self.assertTrue(any("breaks the syntax" in i for i in E.analyze(breaks, "fix", None, user).issues))
+
+    def test_empty_replace_is_parsed(self):
+        ps = E.parse_patches('<github_patch path="a.js" commit="x">\n<<<< SEARCH\nfoo();\n====\n>>>> REPLACE\n</github_patch>')
+        self.assertEqual(ps[0].pairs, [("foo();", "")])
+
+    def test_run_commands_only_block_gives_no_footer(self):
+        rc, (ans, note) = run(["```bash\nnpm install\nnode server.js\n```"], "اكتب سكربت تشغيل لسيرفر node")
+        self.assertNotIn("فحص Ryn code", ans)
+
+    def test_github_create_full_file_is_analyzed_and_neutralized(self):
+        create = ('<github_create path="server.js" commit="x">\nconst express = require(\'express\');\nconst app = express();\n'
+                  "app.get('/api/a', (req, res) => res.send('a'));\nfunction f() { return 1; }\n// باقي الكود يبقى كما هو\nmodule.exports = app;\n</github_create>")
+        rc, (ans, note) = run([create, create, create], "صحح الملف\n```js\n" + EXPRESS_ORIG + "```")
+        self.assertIn("⛔ الكود مختصر", ans)
+        self.assertNotIn("<github_create", ans)
+        self.assertIn("🛑", ans)
+
+    def test_classification_uses_ctx_for_code_but_not_for_keywords(self):
+        self.assertEqual(E.classify_task("صحح هالملف", "```js\na()\nb()\n```")["kind"], "fix")
+        skills_ctx = "[skills: Write secure code: avoid injection and XSS, review for security audit]\nهاي"
+        self.assertEqual(E.classify_task("هاي", skills_ctx)["kind"], "chat")
+        self.assertEqual(E.classify_task("صحح الأخطاء بملف server.js")["kind"], "fix")
+
+
 if __name__ == "__main__":
     unittest.main()
