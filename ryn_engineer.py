@@ -49,7 +49,8 @@ BASE = """You are Ryn code, a senior software engineer. Work like a careful prof
 5. Deliver complete runnable code: every import, no placeholders, no "..." and no comments like "rest of the code stays the same" (any language, including Arabic). If a file is too long to output in full, use the github_patch SEARCH/REPLACE format with SMALL exact SEARCH snippets (3-15 lines copied verbatim from the original), never put the whole file inside SEARCH. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
 6. Before you answer, trace your code against the main example and one edge case, and check that every name is defined and every import is present. Fix what you find silently.
 7. Format: 1-2 lines of intro, then fenced code blocks with the language tag (one block per file; put the file path in the first line as a comment), then short notes: how to run, assumptions, limits. Answer in the user's language (for Arabic users: clear simple Arabic), keep identifiers in English.
-8. Do not write malware or code meant to attack systems the user does not own."""
+8. Do not write malware or code meant to attack systems the user does not own.
+9. You only see what the user pasted. Never claim that a file, module or function does not exist in their project just because it was not shown to you; say what you cannot verify. Never fake a missing module with stubs, no-op functions, made-up status values or hardcoded fallback secrets (for example `process.env.JWT_SECRET || 'default'`). Instead say exactly what is missing and offer real options: restore the original file, or write a real and secure implementation."""
 
 FIX = """
 DEBUGGING PROTOCOL:
@@ -97,16 +98,29 @@ _CODEY_RE = re.compile(
     r"بايثون|بيثون|جافا\s*سكربت|جافاسكربت|فلاسك|ريأكت|رياكت|"
     r"\b(code|script|function|class|api|app|website|server|database|bot|regex|query|endpoint|module|library|"
     r"python|javascript|typescript|node|react|flask|django|fastapi|html|css|sql|java|kotlin|swift|rust|php|bash|"
-    r"c\+\+|c#|golang|android|json|yaml|docker|git)\b", re.I)
+    r"c\+\+|c#|golang|android|json|yaml|docker|git|github|repo|commit)\b|"
+    r"جيت\s*هاب|غيت\s*هاب|مستودع|\.(?:js|mjs|ts|tsx|jsx|py|java|php|rb|go|rs|cs|cpp|html|css|json|ya?ml|sh)\b", re.I)
 _LARGE_RE = re.compile(
     r"مشروع|تطبيق كامل|موقع كامل|نظام كامل|لوحة تحكم|كود طويل|عدة ملفات|ملفات متعددة|هيكل المشروع|"
     r"full[\s-]*(app|project|stack)|multi[\s-]*file|whole (app|project)|dashboard|architecture|long code", re.I)
 
 
-def classify_task(text: str) -> Dict[str, Any]:
-    """kind: chat | write | fix | security | review | explain ، large: مشروع/كود طويل."""
+def context_text(contents) -> str:
+    """نص آخر رسالة للمستخدم كما وصلت للنموذج (فيها محتوى ملفات GitHub إذا النظام حقنو)."""
+    try:
+        for c in reversed(list(contents)):
+            if getattr(c, "role", "") == "user":
+                return "\n".join(getattr(p, "text", "") or "" for p in c.parts)
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def classify_task(text: str, ctx: str = "") -> Dict[str, Any]:
+    """kind: chat | write | fix | security | review | explain ، large: مشروع/كود طويل.
+    الكلمات المفتاحية من نص المستخدم بس (مو من السياق، لأنو ممكن يحمل نص المهارات)، بس وجود كود بيتشاف بالسياق كمان."""
     text = text or ""
-    blocks = extract_blocks(text, guess=True)
+    blocks = extract_blocks(text, guess=True) or extract_blocks(ctx or "")
     has_code = bool(blocks)
     codey = has_code or bool(_CODEY_RE.search(text))
     if not codey:
@@ -265,9 +279,19 @@ def _F(rule: str, sev: str, line: int, msg: str) -> "G.Finding":
     return G.Finding(rule, sev, line, "-", msg)
 
 
+_SECRET_NAME = r"[A-Z0-9_]*(?:SECRET|KEY|TOKEN|PASSWORD|PASSWD|PASS|PIN)[A-Z0-9_]*"
+_FALLBACK_JS = re.compile(r"process\.env\.(" + _SECRET_NAME + r")\s*(?:\|\||\?\?)\s*[\"'`][^\"'`]{3,}[\"'`]")
+_FALLBACK_PY = re.compile(
+    r"os\.(?:environ\.get|getenv)\(\s*[\"'](" + _SECRET_NAME + r")[\"']\s*,\s*[\"'][^\"']{3,}[\"']|"
+    r"os\.environ(?:\.get\(\s*[\"'](" + _SECRET_NAME + r")[\"']\s*\)|\[[\"'](" + _SECRET_NAME + r")[\"']\])\s+or\s+[\"'][^\"']{3,}[\"']")
+
+
 def secret_scan(code: str) -> List["G.Finding"]:
     out: List[G.Finding] = []
     for i, ln in enumerate(code.splitlines(), 1):
+        if _FALLBACK_JS.search(ln) or _FALLBACK_PY.search(ln):
+            out.append(_F("secret-fallback", "high", i,
+                          "قيمة افتراضية معروفة لسرّ: إذا المتغير ناقص التطبيق بيشتغل بسرّ مكشوف (fail open)؛ ارمي خطأ بدالها"))
         if _SECRET_LITERALS.search(ln):
             out.append(_F("secret-literal", "critical" if "PRIVATE KEY" in ln else "high", i,
                           "مفتاح/سرّ مكتوب بالكود؛ حطّو بمتغير بيئة"))
@@ -369,6 +393,11 @@ def playbook(kind: str, large: bool, hints: str = "") -> str:
 _CONT_MARK = re.compile(r"\s*\[\[CONTINUE\]\]\s*$")
 
 
+def has_deliverable(text: str) -> bool:
+    """هل الجواب فيه كود مسلَّم (كتلة كود أو وسم github_*)؟"""
+    return bool(extract_blocks(text or "")) or bool(re.search(r"<github_(?:patch|create)\b", text or "", re.I))
+
+
 def needs_continuation(ans: str) -> bool:
     a = ans or ""
     if a.count("```") % 2 == 1 or _CONT_MARK.search(a):
@@ -421,6 +450,10 @@ _ABBREV = re.compile(
     r"rest\s+of\s+(?:the\s+)?(?:code|file|routes?|implementation|functions?)|remaining\s+(?:code|routes?|implementation)|"
     r"existing\s+code|same\s+as\s+(?:before|above|original)|(?:stays?|remains?)\s+(?:the\s+)?same|code\s+continues|"
     r"باقي\s+(?:الكود|الملف|الدوال|المسارات)|بقية\s+(?:الكود|الملف)|يبقى\s+كما\s+هو|تبقى\s+كما\s+هي|نفس\s+الكود)", re.I)
+_STUB = re.compile(
+    r"(?:^|\s)(?://|#|/\*|\*|<!--)\s*.*?(?:\bno[\-\u2010-\u2015 ]?op\b|\bplaceholder\b|\bstub(?:bed)?\b|"
+    r"\bmock(?:ed)?\s+implementation\b|\bdummy\b|\bnot\s+implemented\b|to\s+be\s+implemented|"
+    r"replace\s+(?:this\s+)?with\s+(?:the\s+)?real|مؤقت|وهمي|بديل\s+مؤقت)", re.I)
 _ELLIPSIS_LINE = re.compile(r"^\s*(?:(?://|#)\s*)?(?:\.{3}|…)\s*$|^\s*/\*\s*(?:\.{3}|…)\s*\*/\s*$")
 
 
@@ -430,7 +463,8 @@ def find_placeholders(code: str, lang: str = "", user_text: str = "") -> List[Tu
     for i, ln in enumerate((code or "").splitlines(), 1):
         if not ln.strip() or (user_text and ln.strip() in user_text):
             continue
-        if _ABBREV.search(ln) or (_ELLIPSIS_LINE.match(ln) and not (lang == "python" and ln.strip() in ("...", "…"))):
+        if (_ABBREV.search(ln) or _STUB.search(ln)
+                or (_ELLIPSIS_LINE.match(ln) and not (lang == "python" and ln.strip() in ("...", "…")))):
             out.append((i, ln.strip()[:100]))
     return out
 
@@ -487,15 +521,12 @@ def validate_patches(ans: str, user_text: str = "") -> List[str]:
     if len(re.findall(r"<github_patch\b[^>]*>", a, re.I)) > len(re.findall(r"</github_patch>", a, re.I)):
         issues.append("patch: github_patch is not closed (missing </github_patch>); the patch was cut off")
     orig = _norm(user_text)
-    for m in re.finditer(r"<github_patch\b[^>]*>(.*?)(?:</github_patch>|\Z)", a, re.S | re.I):
-        body = m.group(1).replace("\r\n", "\n")
-        n_search = len(re.findall(r"<<<<\s*SEARCH", body))
-        pairs = re.findall(r"<<<<\s*SEARCH\s*\n(.*?)\n====\n(.*?)\n>>>>\s*REPLACE", body, re.S)
-        if not n_search:
+    for p in parse_patches(a):
+        if not p.n_search:
             issues.append("patch: github_patch has no <<<< SEARCH ... ==== ... >>>> REPLACE block")
-        elif len(pairs) < n_search:
+        elif len(p.pairs) < p.n_search:
             issues.append("patch: a SEARCH block has no ==== separator or no >>>> REPLACE end marker")
-        for srch, _new in pairs:
+        for srch, _new in p.pairs:
             n = srch.count("\n") + 1
             if n > 60:
                 issues.append("patch: a SEARCH block is %d lines long; use a small exact snippet (3-15 lines), never the whole file" % n)
@@ -542,6 +573,123 @@ def new_dependencies(user_text: str, blocks: List[Block]) -> List[str]:
     return found[:8]
 
 
+@dataclass
+class Patch:
+    path: str
+    pairs: List[Tuple[str, str]]
+    n_search: int
+    closed: bool
+
+
+_PATCH_RE = re.compile(r"<github_patch\b([^>]*)>(.*?)(</github_patch>|\Z)", re.S | re.I)
+_PAIR_RE = re.compile(r"<<<<\s*SEARCH[ \t]*\n(.*?)\n====[ \t]*\n(.*?)>>>>[ \t]*REPLACE", re.S)
+_CREATE_RE = re.compile(r"<github_create\b([^>]*)>(.*?)(</github_create>|\Z)", re.S | re.I)
+_EXT_LANG = {"js": "js", "mjs": "js", "cjs": "js", "py": "python", "json": "json", "sh": "bash"}
+
+
+def _attr_path(attrs: str) -> str:
+    m = re.search(r"path\s*=\s*[\"']([^\"']+)[\"']", attrs or "")
+    return m.group(1) if m else ""
+
+
+def lang_from_path(path: str) -> str:
+    return _EXT_LANG.get(path.rsplit(".", 1)[-1].lower(), "") if "." in (path or "") else ""
+
+
+def parse_patches(ans: str) -> List[Patch]:
+    out: List[Patch] = []
+    for m in _PATCH_RE.finditer(ans or ""):
+        body = m.group(2).replace("\r\n", "\n")
+        pairs = [(a, b[:-1] if b.endswith("\n") else b) for a, b in _PAIR_RE.findall(body)]
+        out.append(Patch(_attr_path(m.group(1)), pairs, len(re.findall(r"<<<<\s*SEARCH", body)), bool(m.group(3))))
+    return out
+
+
+def parse_creates(ans: str) -> List[Tuple[str, str, bool]]:
+    return [(_attr_path(m.group(1)), m.group(2).strip("\n"), bool(m.group(3))) for m in _CREATE_RE.finditer(ans or "")]
+
+
+def original_for(p: Patch, user_text: str) -> Tuple[Optional[str], bool]:
+    """(نص الملف الأصلي اللي فيو SEARCH، هل هو نص الرسالة كلها [مو ملف نظيف])."""
+    if not p.pairs:
+        return None, False
+    first = _norm(p.pairs[0][0])
+    for b in extract_blocks(user_text or ""):
+        if first and first in _norm(b.code):
+            return _norm(b.code), False
+    if first and first in _norm(user_text):
+        return _norm(user_text), True
+    return None, False
+
+
+def apply_pairs(original: str, pairs: List[Tuple[str, str]]) -> Tuple[Optional[str], List[str]]:
+    cur, problems = original, []
+    for srch, new in pairs:
+        s_n = _norm(srch)
+        n = cur.count(s_n) if s_n else 0
+        if n == 0:
+            problems.append("a SEARCH block was not found in your original file (copy the lines verbatim)")
+            return None, problems
+        if n > 1:
+            problems.append("a SEARCH block appears %d times in the file; add surrounding lines so it is unique" % n)
+            return None, problems
+        cur = cur.replace(s_n, _norm(new), 1)
+    return cur, problems
+
+
+def analyze_patches(ans: str, user_text: str) -> Tuple[List[str], List[str], int, int]:
+    """بيطبّق كل باتش افتراضياً على الملف الأصلي (إذا موجود بالمحادثة) وبيفحص النتيجة.
+    بيرجّع (مشاكل، تبعيات جديدة، عدد الباتشات، عدد اللي انطبقت وانفحصت نتيجتها)."""
+    issues: List[str] = []
+    deps: List[str] = []
+    patches = parse_patches(ans)
+    verified = 0
+    for p in patches:
+        lang = lang_from_path(p.path)
+        repl = "\n".join(r for _s, r in p.pairs)
+        for ln, snip in find_placeholders(repl, lang, user_text)[:2]:
+            issues.append("abbreviated: patch for %s line %d is a placeholder/stub instead of real code: %s" % (p.path, ln, snip))
+        if lang:
+            deps += [d for d in new_dependencies(user_text, [Block(lang, repl, True, 0)]) if d not in deps]
+        orig, whole = original_for(p, user_text)
+        if orig is None:
+            if lang:   # الأصل مو بالمحادثة: منفحص نص REPLACE لحالو بس
+                for f in scan_block(lang, repl):
+                    if G.SEV.get(f.sev, 0) >= 2:
+                        issues.append("security: patch for %s adds [%s] %s - %s" % (p.path, f.sev.upper(), f.rule, f.msg))
+            continue
+        new, problems = apply_pairs(orig, p.pairs)
+        issues += ["patch: " + x for x in problems]
+        if new is None or not lang or whole:
+            continue
+        st, msg = check_syntax(lang, new)
+        if st == "error":
+            issues.append("patch: applying it breaks the syntax of %s: %s" % (p.path, msg))
+            continue
+        before = {}
+        for f in scan_block(lang, orig):
+            before[f.rule] = before.get(f.rule, 0) + 1
+        seen: Dict[str, int] = {}
+        for f in scan_block(lang, new):
+            seen[f.rule] = seen.get(f.rule, 0) + 1
+            if G.SEV.get(f.sev, 0) >= 2 and seen[f.rule] > before.get(f.rule, 0):
+                issues.append("security: this patch introduces [%s] %s in %s - %s" % (f.sev.upper(), f.rule, p.path, f.msg))
+        if lang == "js":
+            issues += js_contract_issues(orig, [new])
+        if st == "ok":
+            verified += 1
+    return issues, deps, len(patches), verified
+
+
+_RUN_CMD = re.compile(r"^\s*(?:\$\s*)?(?:npm|npx|yarn|pnpm|node|python3?|pip3?|git|cd|mkdir|curl|export|source|docker|sudo|"
+                      r"apt(?:-get)?|brew|uvicorn|flask|gunicorn|cp|mv|ls|cat|echo)\b")
+
+
+def _is_run_instructions(code: str) -> bool:
+    lines = [ln for ln in code.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    return bool(lines) and all(_RUN_CMD.match(ln) for ln in lines)
+
+
 # ---------------------------------------------------------------------------
 # تحليل الجواب
 # ---------------------------------------------------------------------------
@@ -559,6 +707,8 @@ class Report:
     n_blocks: int = 0
     dismissed: List[str] = field(default_factory=list)
     new_deps: List[str] = field(default_factory=list)
+    patches: int = 0
+    patches_verified: int = 0
 
 
 def _defines(code: str) -> set:
@@ -570,8 +720,17 @@ def _defines(code: str) -> set:
 
 def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str = "") -> Report:
     rep = Report()
-    blocks = [b for b in extract_blocks(ans) if _substantive(b)]
-    rep.n_blocks = len(blocks)
+    raw = extract_blocks(ans)
+    # بلوكات الأوامر ("npm install / node server.js") تعليمات تشغيل مو كود مسلَّم، وبلوكات الباتش بتنفحص بعدين
+    blocks = [b for b in raw if _substantive(b)
+              and not (b.lang == "bash" and _is_run_instructions(b.code))
+              and not (b.lang in ("github_patch", "github_create", "xml") and "<github_" in b.code)]
+    for k, (path, content, closed) in enumerate(parse_creates(ans)):   # ملف كامل بوسم github_create = كود مسلَّم
+        if not closed:
+            rep.issues.append("patch: github_create for %s is not closed (the file was cut off)" % path)
+        if content.strip():
+            blocks.append(Block(lang_from_path(path), content, True, len(raw) + k))
+    rep.n_blocks = len(blocks) + (1 if "<github_patch" in (ans or "") else 0)
     for b in blocks:
         if not b.closed:
             rep.issues.append("syntax: block %d (%s) is cut off: the code fence was never closed" % (b.index + 1, b.lang or "?"))
@@ -593,6 +752,9 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
                                   % (b.index + 1, b.lang, ln, snippet))
         if "<github_patch" in (ans or ""):
             rep.issues += validate_patches(ans, user_text)
+            p_issues, p_deps, rep.patches, rep.patches_verified = analyze_patches(ans, user_text)
+            rep.issues += [i for i in p_issues if i not in rep.issues]
+            rep.new_deps += [d for d in p_deps if d not in rep.new_deps]
     if kind in ("fix", "security"):
         rep.issues += js_contract_issues(user_text, [b.code for b in blocks if b.lang == "js"])
     # نطاق الفحص الأمني: بالكتابة كل الكتل، وبالتصحيح/الفحص الكتلة الأخيرة بس (لأنو الشرح فيه "قبل" فيه ثغرات)
@@ -627,7 +789,7 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
                     log.warning("ryn_engineer: diff_gate فشل: %s", e)
     if editing:
         try:
-            rep.new_deps = new_dependencies(user_text, blocks)
+            rep.new_deps += [d for d in new_dependencies(user_text, blocks) if d not in rep.new_deps]
         except Exception as e:  # noqa: BLE001
             log.warning("ryn_engineer: فحص التبعيات فشل: %s", e)
     return rep
@@ -662,7 +824,7 @@ def footer(rep: Report, kind: str) -> str:
     if not rep.n_blocks or kind in ("explain", "review"):
         return ""
     by0 = lambda pre: any(i.startswith(pre) for i in rep.issues)  # noqa: E731
-    critical = by0("abbreviated:") or by0("patch:") or by0("contract:")
+    critical = by0("abbreviated:") or by0("patch:") or by0("contract:") or by0("security:")
     lines = ["", "---", "🔎 **فحص Ryn code**" + (" — ⛔ لا تستعمل الجواب كما هو" if critical else "")]
     if rep.checked:
         lines.append("✅ الصيغة سليمة: " + "، ".join(_LANG_NAMES.get(k, k) for k in sorted(rep.checked)))
@@ -675,6 +837,13 @@ def footer(rep: Report, kind: str) -> str:
         lines.append("⛔ الباتش مو سليم، ما رح ينطبق: " + by("patch:")[0][:160])
     if by("contract:"):
         lines.append("⚠️ ممكن التعديل شال شي موجود: " + by("contract:")[0][:170])
+    if rep.patches:
+        if rep.patches_verified == rep.patches:
+            lines.append("✅ طبّقت الباتش افتراضياً على ملفك: بينطبق والصيغة سليمة بعد التعديل")
+        elif not any(i.startswith("patch:") for i in rep.issues):
+            lines.append("ℹ️ ملفك الأصلي مو كامل بالمحادثة، فما قدرت أطبّق الباتش افتراضياً وأفحص نتيجتو")
+    if by("security:"):
+        lines.append("⛔ أمان: " + by("security:")[0][:170])
     if rep.scanned:
         if rep.high:
             lines.append("⛔ باقي: " + "؛ ".join("%s (سطر %d)" % (f.rule, f.line) for f in rep.high[:3]))
@@ -705,7 +874,8 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
 
     if os.environ.get("RYN_CODE_ENGINEER", "1") == "0":
         return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
-    task = classify_task(text)
+    ctx = context_text(contents) or text   # نص الرسالة كما وصل للنموذج (فيو ملفات GitHub إذا انحقنت)
+    task = classify_task(text, ctx)
     kind, large = task["kind"], task["large"]
     if kind == "chat":
         return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
@@ -725,7 +895,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
 
     hints, orig_py = ("", None)
     if kind in ("fix", "security", "review", "explain"):
-        hints, orig_py = build_hints(text)
+        hints, orig_py = build_hints(text if extract_blocks(text, guess=True) else ctx)
     extra = playbook(kind, large, hints)
 
     T = b.types
@@ -760,7 +930,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
         flags.append("كمّل الكود")
     ans = _CONT_MARK.sub("", ans)
 
-    rep = analyze(ans, kind, orig_py, text)
+    rep = analyze(ans, kind, orig_py, ctx)
     if kind in ("write", "fix", "security"):
         for rnd in range(MAX_REPAIR_ROUNDS):
             if not rep.issues or out_of_time():
@@ -778,9 +948,9 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
                 break
             new, _ = complete(new)
             new = _CONT_MARK.sub("", new)
-            if not extract_blocks(new):
+            if not has_deliverable(new):
                 break
-            rep2 = analyze(new, kind, orig_py, text)
+            rep2 = analyze(new, kind, orig_py, ctx)
             if len(rep2.issues) <= len(rep.issues):
                 ans, rep = new, rep2
                 if "صحّح نفسو" not in flags:
@@ -798,8 +968,8 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
                 new = follow_up(ans, fix_defects_prompt(defects))
                 new, _ = complete(new)
                 new = _CONT_MARK.sub("", new)
-                if extract_blocks(new):
-                    rep2 = analyze(new, kind, orig_py, text)
+                if has_deliverable(new):
+                    rep2 = analyze(new, kind, orig_py, ctx)
                     if len(rep2.issues) <= len(rep.issues):
                         ans, rep = new, rep2
                         flags.append("راجع نفسو")
