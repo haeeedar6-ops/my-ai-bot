@@ -344,7 +344,7 @@ class TestRealWorldRegressions(unittest.TestCase):
         self.assertTrue(any("not closed" in i for i in E.validate_patches(good.replace("</github_patch>", ""), user)))
         no_repl = '<github_patch path="s.js" commit="x">\n<<<< SEARCH\nfunction load() {\n  return 1;\n}\n</github_patch>'
         self.assertTrue(any("REPLACE" in i or "====" in i for i in E.validate_patches(no_repl, user)))
-        big = '<github_patch path="s.js" commit="x">\n<<<< SEARCH\n' + "\n".join("line %d" % i for i in range(90)) + "\n====\nx\n>>>> REPLACE\n</github_patch>"
+        big = '<github_patch path="s.js" commit="x">\n<<<< SEARCH\nfunction load() {\n' + "\n".join("line %d" % i for i in range(90)) + "\n====\nx\n>>>> REPLACE\n</github_patch>"
         self.assertTrue(any("lines long" in i for i in E.validate_patches(big, user)))
         mismatch = good.replace("return 1;", "return 99;")
         self.assertTrue(any("does not match" in i for i in E.validate_patches(mismatch, user)))
@@ -523,6 +523,174 @@ class TestFakeStubRegression(unittest.TestCase):
         skills_ctx = "[skills: Write secure code: avoid injection and XSS, review for security audit]\nهاي"
         self.assertEqual(E.classify_task("هاي", skills_ctx)["kind"], "chat")
         self.assertEqual(E.classify_task("صحح الأخطاء بملف server.js")["kind"], "fix")
+
+
+SERVER_CTX = """صحح الأخطاء
+```js
+const { chatRyn, analyzeExpenses, getAIStatus } = require('./services/ai');
+app.post('/api/ryn/chat', async (req, res) => {
+    const aiResult = await chatRyn({
+        message: String(message).trim(),
+        expenses: appStore.expenses,
+        budget: appStore.budget,
+        model: model || 'auto'
+    });
+});
+app.post('/api/ai/analyze', async (req, res) => {
+    const analysis = await analyzeExpenses(targetExpenses, {
+        budget: appStore.budget
+    });
+});
+```"""
+AI_BAD = """const { GoogleGenerativeAI } = require('@google/generative-ai');
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+const model = genAI.getGenerativeModel({ model: process.env.DEFAULT_AI_MODEL || 'gemini-2.5-flash' });
+
+async function chatRyn(message, context = {}) {
+  try {
+    const {
+      expenses = [],
+      budget = 3500000,
+      model = 'gemini-2.5-flash',
+      apiKey
+    } = context;
+    const chat = model.startChat({ history: [] });
+    const result = await chat.sendMessage(message);
+    return { text: result.response.text() };
+  } catch (error) {
+    return { text: 'error' };
+  }
+}
+
+async function analyzeExpenses(expenses) {
+  return {
+    topExpenses: expenses
+      .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
+      .slice(0, 5)
+  };
+}
+
+module.exports = { chatRyn, analyzeExpenses };"""
+AI_GOOD = """const { GoogleGenerativeAI } = require('@google/generative-ai');
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
+const defaultModel = genAI.getGenerativeModel({ model: process.env.DEFAULT_AI_MODEL || 'gemini-2.5-flash' });
+
+async function chatRyn({ message, expenses = [], budget = 3500000, model, apiKey } = {}) {
+  try {
+    const chat = defaultModel.startChat({ history: [] });
+    const result = await chat.sendMessage(String(message));
+    return { text: result.response.text() };
+  } catch (error) {
+    return { text: 'error' };
+  }
+}
+
+async function analyzeExpenses(expenses, opts = {}) {
+  return {
+    topExpenses: [...expenses]
+      .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
+      .slice(0, 5)
+  };
+}
+
+module.exports = { chatRyn, analyzeExpenses };"""
+AUTH_JS = ("// my-ai-bot-main/middleware/auth.js\nconst jwt = require('jsonwebtoken');\nfunction getJwtSecret() {\n"
+           "  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is required');\n  return process.env.JWT_SECRET;\n}\n"
+           "module.exports = { getJwtSecret };")
+BAD_ANSWER = ('<github_patch path="my-ai-bot-main/middleware/auth.js" commit="Add JWT middleware">\n<<<< SEARCH\n' + AUTH_JS +
+              '\n====\n' + AUTH_JS + '\n>>>> REPLACE\n</github_patch>\n\n'
+              '<github_patch path="my-ai-bot-main/services/ai.js" commit="Add AI service">\n<<<< SEARCH\n'
+              '// my-ai-bot-main/services/ai.js\n// Stubs / minimal implementations\nmodule.exports = { chatRyn };\n====\n' + AI_BAD +
+              '\n>>>> REPLACE\n</github_patch>\n\n**ملاحظات**\n- تم تعديل `src/aiHelper.js` وتأكد من `OPENAI_API_KEY`.\n</github_patch>\n')
+GOOD_ANSWER = ('الملفين جداد، فبستعمل github_create:\n\n<github_create path="my-ai-bot-main/middleware/auth.js" commit="Add JWT middleware">\n' + AUTH_JS +
+               '\n</github_create>\n\n<github_create path="my-ai-bot-main/services/ai.js" commit="Add AI service">\n' + AI_GOOD +
+               '\n</github_create>\n\n**ملاحظات**\n- ضبط `GEMINI_API_KEY` و`JWT_SECRET`.\n')
+
+
+class TestSemanticBugRegression(unittest.TestCase):
+    """رد حقيقي تالت: باتش لملف جديد + chatRyn بتفشل دايماً (تظليل model) + عدم توافق مع server.js + ادعاءات مخترعة."""
+
+    def issues(self, kind="fix"):
+        return E.analyze(BAD_ANSWER, kind, None, SERVER_CTX).issues
+
+    def test_balanced_and_split_helpers(self):
+        txt = "f(a, {b: (1, 2)}, 'x,y')"
+        inner, end = E._balanced(txt, 1)
+        self.assertEqual(E._split_args(inner), ["a", "{b: (1, 2)}", "'x,y'"])
+        self.assertEqual(end, len(txt))
+
+    def test_shadowing_is_detected_and_clean_code_is_not(self):
+        bad = [i for i in E.js_shadow_issues(AI_BAD)]
+        self.assertTrue(bad and "shadows the module-level `model`" in bad[0])
+        self.assertEqual(E.js_shadow_issues(AI_GOOD), [])
+        self.assertEqual(E.js_shadow_issues("const x = 1;\nfunction f() {\n  const { y = 2 } = o;\n  return y.toFixed(1);\n}\n"), [])
+
+    def test_mutation_is_detected_and_copy_is_not(self):
+        self.assertTrue(E.js_mutation_issues(AI_BAD))
+        self.assertEqual(E.js_mutation_issues(AI_GOOD), [])
+        self.assertEqual(E.js_mutation_issues("function f(a) {\n  const b = a.slice();\n  return b.sort();\n}\n"), [])
+        self.assertEqual(E.js_mutation_issues("function f(a) {\n  a = [...a];\n  return a.sort();\n}\n"), [])
+
+    def test_caller_contract_shape_and_arity(self):
+        out = E.call_contract_issues(AI_BAD, SERVER_CTX)
+        txt = " | ".join(out)
+        self.assertIn("passes ONE object", txt)
+        self.assertIn("passes 2 arguments to `analyzeExpenses", txt)
+        self.assertEqual(E.call_contract_issues(AI_GOOD, SERVER_CTX), [])
+        self.assertEqual(E.call_contract_issues(AI_BAD, ""), [])
+        legit = "function f(params, opts = {}) { return 1; }"
+        self.assertEqual(E.call_contract_issues(legit, "f({ id: 1 })"), [])
+
+    def test_unbacked_references(self):
+        ans = "```js\nconst k = process.env.GEMINI_API_KEY;\n```\nتأكد من `GEMINI_API_KEY` و`OPENAI_API_KEY` وملف `src/aiHelper.js` و`package.json`."
+        self.assertEqual(E.unbacked_references(ans, ""), ["OPENAI_API_KEY", "src/aiHelper.js"])
+        self.assertEqual(E.unbacked_references(ans, "OPENAI_API_KEY src/aiHelper.js"), [])
+
+    def test_new_file_patch_misuse_identical_and_stray_tag(self):
+        text = " | ".join(self.issues())
+        self.assertIn("SEARCH and REPLACE are identical", text)
+        self.assertIn("looks like a NEW file", text)
+        self.assertIn("github_create", text)
+        self.assertIn("extra </github_patch>", text)
+
+    def test_full_replay_catches_every_defect(self):
+        text = "\n".join(self.issues())
+        for needle in ("logic: line", "shadows the module-level", "reorders the caller's array", "passes ONE object",
+                       "claims:", "OPENAI_API_KEY", "src/aiHelper.js"):
+            self.assertIn(needle, text)
+        rep = E.analyze(BAD_ANSWER, "fix", None, SERVER_CTX)
+        self.assertIn("@google/generative-ai", rep.new_deps)
+        f = E.footer(rep, "fix")
+        self.assertIn("⛔ لا تستعمل الجواب كما هو", f)
+        self.assertIn("⛔ خطأ منطقي بالكود", f)
+        self.assertIn("الشرح بيذكر أشياء مو موجودة", f)
+
+    def test_good_answer_with_github_create_is_clean(self):
+        rep = E.analyze(GOOD_ANSWER, "fix", None, SERVER_CTX)
+        self.assertEqual(rep.issues, [])
+        f = E.footer(rep, "fix")
+        self.assertNotIn("⛔", f)
+
+    def test_run_repairs_to_a_correct_answer(self):
+        rc, (ans, note) = run([BAD_ANSWER, GOOD_ANSWER], SERVER_CTX)
+        self.assertEqual(len(rc.calls), 2)
+        p = last_user_text(rc.calls[1])
+        for needle in ("shadows", "NEW file", "passes ONE object"):
+            self.assertIn(needle, p)
+        self.assertIn("<github_create", ans)
+        self.assertNotIn("🛑", ans)
+        self.assertIn("صحّح نفسو", note)
+
+    def test_persisting_bad_answer_blocks_github_tags(self):
+        rc, (ans, note) = run([BAD_ANSWER, BAD_ANSWER, BAD_ANSWER], SERVER_CTX)
+        self.assertNotIn("<github_patch", ans)
+        self.assertIn("🛑", ans)
+
+    def test_protocol_mentions_shadowing_callers_and_new_files(self):
+        rc, _ = run([GOOD_ANSWER], SERVER_CTX)
+        sysmsg = rc.calls[0]["system"]
+        for needle in ("shadow", "callers", "github_create", "never invent them"):
+            self.assertIn(needle, sysmsg)
 
 
 if __name__ == "__main__":
