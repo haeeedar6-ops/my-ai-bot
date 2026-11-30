@@ -46,9 +46,9 @@ BASE = """You are Ryn code, a senior software engineer. Work like a careful prof
 2. Never invent APIs, packages, functions or flags. Prefer the standard library and well-known stable packages. If you are not sure something exists, say so or choose a safe alternative.
 3. Correctness first: handle empty/None/huge input, encoding, timeouts, partial failure and concurrency. Validate input. Use specific exceptions and clear error messages; no bare except and no silently swallowed errors.
 4. Secure by default: parameterized queries, output encoding, no eval/exec on input, no shell=True with user data, no hardcoded secrets (use environment variables), safe file paths, constant-time comparison for secrets, strong password hashing (bcrypt/argon2/scrypt), TLS verification on.
-5. Deliver complete runnable code: every import, no placeholders, no "..." and no comments like "rest of the code stays the same" (any language, including Arabic). If a file is too long to output in full, use the github_patch SEARCH/REPLACE format with SMALL exact SEARCH snippets (3-15 lines copied verbatim from the original), never put the whole file inside SEARCH. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
-6. Before you answer, trace your code against the main example and one edge case, and check that every name is defined and every import is present. Fix what you find silently.
-7. Format: 1-2 lines of intro, then fenced code blocks with the language tag (one block per file; put the file path in the first line as a comment), then short notes: how to run, assumptions, limits. Answer in the user's language (for Arabic users: clear simple Arabic), keep identifiers in English.
+5. Deliver complete runnable code: every import, no placeholders, no "..." and no comments like "rest of the code stays the same" (any language, including Arabic). If a file is too long to output in full, use the github_patch SEARCH/REPLACE format with SMALL exact SEARCH snippets (3-15 lines copied verbatim from the original), never put the whole file inside SEARCH. A SEARCH block must be text that ALREADY exists in a file you can see; to add a NEW file use <github_create path="...">full content</github_create>. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
+6. Before you answer, trace your code against the main example and one edge case, and check that every name is defined and every import is present. Also check: no variable shadows an outer one you still need (a destructured default like `model = 'x'` hides a module-level `model`); every function matches how its callers (visible in the files you were given) actually call it (argument count and object shape); never mutate the caller's input (use [...arr].sort(), not arr.sort()). Fix what you find silently.
+7. In your closing notes mention only file names, commands and environment variables that really appear in your code or in the files you were given; never invent them. Format: 1-2 lines of intro, then fenced code blocks with the language tag (one block per file; put the file path in the first line as a comment), then short notes: how to run, assumptions, limits. Answer in the user's language (for Arabic users: clear simple Arabic), keep identifiers in English.
 8. Do not write malware or code meant to attack systems the user does not own.
 9. You only see what the user pasted. Never claim that a file, module or function does not exist in their project just because it was not shown to you; say what you cannot verify. Never fake a missing module with stubs, no-op functions, made-up status values or hardcoded fallback secrets (for example `process.env.JWT_SECRET || 'default'`). Instead say exactly what is missing and offer real options: restore the original file, or write a real and secure implementation."""
 
@@ -520,14 +520,27 @@ def validate_patches(ans: str, user_text: str = "") -> List[str]:
     a = ans or ""
     if len(re.findall(r"<github_patch\b[^>]*>", a, re.I)) > len(re.findall(r"</github_patch>", a, re.I)):
         issues.append("patch: github_patch is not closed (missing </github_patch>); the patch was cut off")
+    if len(re.findall(r"</github_patch>", a, re.I)) > len(re.findall(r"<github_patch\b[^>]*>", a, re.I)):
+        issues.append("patch: there is an extra </github_patch> without a matching opening tag")
     orig = _norm(user_text)
     for p in parse_patches(a):
+        base = p.path.rsplit("/", 1)[-1]
         if not p.n_search:
             issues.append("patch: github_patch has no <<<< SEARCH ... ==== ... >>>> REPLACE block")
         elif len(p.pairs) < p.n_search:
             issues.append("patch: a SEARCH block has no ==== separator or no >>>> REPLACE end marker")
         for srch, _new in p.pairs:
             n = srch.count("\n") + 1
+            if _norm(srch) == _norm(_new):
+                issues.append("patch: SEARCH and REPLACE are identical for %s, so this patch changes nothing" % (p.path or "a file"))
+                continue
+            first_line = next((x.strip() for x in srch.splitlines() if x.strip()), "")
+            if _norm(srch) not in orig and not (first_line and first_line in user_text) and (
+                    (first_line.startswith(("//", "#", "/*")) and base and base in first_line) or
+                    n >= 15 or re.search(r"module\.exports|^export\s+default", srch, re.M)):
+                issues.append("patch: the SEARCH block for %s is not text from an existing file; it looks like a NEW file. Use "
+                              "<github_create path=\"%s\">full content</github_create> instead of SEARCH/REPLACE" % (p.path or "a file", p.path))
+                continue
             if n > 60:
                 issues.append("patch: a SEARCH block is %d lines long; use a small exact snippet (3-15 lines), never the whole file" % n)
                 continue
@@ -571,6 +584,190 @@ def new_dependencies(user_text: str, blocks: List[Block]) -> List[str]:
                     if root and root not in std and root not in found and not re.search(r"\b(import|from)\s+%s\b" % re.escape(root), user_text):
                         found.append(root)
     return found[:8]
+
+
+def _balanced(text: str, i: int, open_ch: str = "(", close_ch: str = ")") -> Tuple[Optional[str], int]:
+    """نص ما بين القوسين بدءاً من فهرس قوس الفتح (بيتجاهل النصوص والتعليقات). (النص، الفهرس بعد الإغلاق)."""
+    depth, j, n, q = 0, i, len(text), None
+    while j < n:
+        ch = text[j]
+        if q:
+            if ch == "\\":
+                j += 2
+                continue
+            if ch == q:
+                q = None
+        elif ch in "'\"`":
+            q = ch
+        elif text.startswith("//", j):
+            k = text.find("\n", j)
+            j = n if k < 0 else k
+            continue
+        elif text.startswith("/*", j):
+            k = text.find("*/", j + 2)
+            j = n if k < 0 else k + 2
+            continue
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return text[i + 1:j], j + 1
+        j += 1
+    return None, n
+
+
+def _split_args(s: str) -> List[str]:
+    out, depth, q, cur, i = [], 0, None, [], 0
+    while i < len(s):
+        ch = s[i]
+        if q:
+            cur.append(ch)
+            if ch == "\\" and i + 1 < len(s):
+                cur.append(s[i + 1])
+                i += 1
+            elif ch == q:
+                q = None
+        elif ch in "'\"`":
+            q = ch
+            cur.append(ch)
+        elif ch in "([{":
+            depth += 1
+            cur.append(ch)
+        elif ch in ")]}":
+            depth -= 1
+            cur.append(ch)
+        elif ch == "," and depth == 0:
+            out.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        i += 1
+    last = "".join(cur).strip()
+    if last:
+        out.append(last)
+    return out
+
+
+_FUNC_DEF = re.compile(r"(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(|"
+                       r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(")
+
+
+def js_functions(code: str) -> List[Tuple[str, List[str], str]]:
+    """[(الاسم، الباراميترات، جسم الدالة)] لدوال JS (function وسهمية)."""
+    out = []
+    for m in _FUNC_DEF.finditer(code):
+        name = m.group(1) or m.group(2)
+        params_s, after = _balanced(code, m.end() - 1)
+        if params_s is None:
+            continue
+        rest = code[after:after + 40].lstrip()
+        if m.group(2) and not rest.startswith("=>"):
+            continue
+        brace = code.find("{", after)
+        body = ""
+        if brace >= 0 and (m.group(1) or rest.startswith("=>")):
+            b, _ = _balanced(code, brace, "{", "}")
+            body = b or ""
+        out.append((name, _split_args(params_s), body))
+    return out
+
+
+def _pname(param: str) -> str:
+    p = param.split("=")[0].strip()
+    return "" if p.startswith(("{", "[", "...")) else p
+
+
+def js_shadow_issues(code: str) -> List[str]:
+    """متغير جوّا دالة بيظلّل متغير عام وبعدين بيُستعمل كأنو الأصلي (مثلاً model = 'x' بيخفي const model = ...)."""
+    tops = set(re.findall(r"^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=", code, re.M))
+    out: List[str] = []
+    for m in re.finditer(r"^[ \t]+(?:const|let|var)\s*\{([^{}]*)\}\s*=", code, re.M):
+        for part in m.group(1).split(","):
+            part = part.strip()
+            if not part or part.startswith("..."):
+                continue
+            name = (part.split(":")[1] if ":" in part else part).split("=")[0].strip()
+            if name in tops and re.search(r"(?<![\w$.])%s\s*\.\w+\(" % re.escape(name), code[m.end():m.end() + 3000]):
+                line = code.count("\n", 0, m.start()) + 1
+                out.append("logic: line %d declares `%s`, which shadows the module-level `%s`, so `%s.method()` below runs on the wrong value "
+                           "(a destructured default like `%s = '...'` turns it into a string)" % (line, name, name, name, name))
+    return out[:2]
+
+
+def js_mutation_issues(code: str) -> List[str]:
+    """.sort()/.reverse() مباشرة على باراميتر الدالة: بيعدّل مصفوفة المستدعي بالمكان."""
+    out: List[str] = []
+    for name, params, body in js_functions(code):
+        for p in (_pname(x) for x in params):
+            if not p:
+                continue
+            if re.search(r"(?<![\w$.\]\)])%s\s*\.(?:sort|reverse)\(" % re.escape(p), body) and \
+                    not re.search(r"\b%s\s*=\s*(?:\[\s*\.\.\.\s*%s\s*\]|%s\.slice\()" % (re.escape(p), re.escape(p), re.escape(p)), body):
+                out.append("logic: `%s()` calls .sort()/.reverse() directly on its parameter `%s`, which reorders the caller's array "
+                           "in place; copy first: [...%s].sort(...)" % (name, p, p))
+    return out[:2]
+
+
+def call_contract_issues(code: str, ctx: str) -> List[str]:
+    """الدوال اللي عرّفها الجواب مقابل طريقة استدعائها بالملفات اللي شافها النموذج (عدد الوسائط وشكل الكائن)."""
+    out: List[str] = []
+    if not ctx:
+        return out
+    for name, params, body in js_functions(code):
+        if not name or "arguments" in body or any(x.startswith("...") for x in params):
+            continue
+        for m in re.finditer(r"(?<![\w$.])%s\s*\(" % re.escape(name), ctx):
+            before = ctx[max(0, m.start() - 24):m.start()]
+            if re.search(r"function\s*\*?\s*$|(?:const|let|var)\s+$|=>\s*$", before) or re.search(r"(?:const|let|var)\s+%s\s*=" % re.escape(name), ctx[max(0, m.start() - 12):m.end()]):
+                continue
+            args_s, _ = _balanced(ctx, m.end() - 1)
+            if args_s is None:
+                continue
+            args = _split_args(args_s)
+            if not args:
+                continue
+            first_p = _pname(params[0]) if params else ""
+            if len(args) == 1 and args[0].startswith("{") and first_p:
+                keys = set(re.findall(r"[{,]\s*([A-Za-z_$][\w$]*)\s*(?=[:,}])", args[0]))
+                if first_p in keys:
+                    out.append("contract: the caller passes ONE object `%s({ %s: ..., ... })` but your `%s(%s, ...)` expects `%s` as its own "
+                               "first argument; destructure the object instead: %s({ %s, ... })" % (name, first_p, name, first_p, first_p, name, first_p))
+                    break
+            if len(args) > len(params):
+                out.append("contract: the caller passes %d arguments to `%s(...)` but your definition takes %d; the extra arguments are silently ignored"
+                           % (len(args), name, len(params)))
+                break
+    return out[:3]
+
+
+def js_logic_issues(code: str, ctx: str = "") -> List[str]:
+    try:
+        return js_shadow_issues(code) + js_mutation_issues(code) + call_contract_issues(code, ctx)
+    except Exception as e:  # noqa: BLE001
+        log.warning("ryn_engineer: فحص منطق JS فشل: %s", e)
+        return []
+
+
+_BACKTICK = re.compile(r"`([^`\n]{2,80})`")
+_ENV_TOKEN = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
+_PATH_TOKEN = re.compile(r"^[\w.\-/]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|json|html|css|md|ya?ml|sh|env)$", re.I)
+_GENERIC_FILES = {"package.json", "package-lock.json", "requirements.txt", "readme.md", ".env", "tsconfig.json", "dockerfile"}
+_CODE_REGION = re.compile(r"```.*?(?:```|\Z)|<github_(?:patch|create|delete)\b.*?(?:</github_(?:patch|create|delete)>|\Z)", re.S | re.I)
+
+
+def unbacked_references(ans: str, ctx: str) -> List[str]:
+    """ملفات/متغيرات بيئة مذكورة بالشرح وما إلها أثر بالكود ولا بالملفات اللي شافها النموذج (غالباً اختلاق)."""
+    code_text = "\n".join(m.group(0) for m in _CODE_REGION.finditer(ans or ""))
+    prose = _CODE_REGION.sub("", ans or "")
+    out: List[str] = []
+    for tok in _BACKTICK.findall(prose):
+        t = tok.strip()
+        if t in out or not (_ENV_TOKEN.match(t) or (_PATH_TOKEN.match(t) and t.lower() not in _GENERIC_FILES)):
+            continue
+        if t not in code_text and t not in (ctx or ""):
+            out.append(t)
+    return out[:3]
 
 
 @dataclass
@@ -657,6 +854,8 @@ def analyze_patches(ans: str, user_text: str) -> Tuple[List[str], List[str], int
                 for f in scan_block(lang, repl):
                     if G.SEV.get(f.sev, 0) >= 2:
                         issues.append("security: patch for %s adds [%s] %s - %s" % (p.path, f.sev.upper(), f.rule, f.msg))
+                if lang == "js":
+                    issues += js_logic_issues(repl, user_text)
             continue
         new, problems = apply_pairs(orig, p.pairs)
         issues += ["patch: " + x for x in problems]
@@ -676,6 +875,7 @@ def analyze_patches(ans: str, user_text: str) -> Tuple[List[str], List[str], int
                 issues.append("security: this patch introduces [%s] %s in %s - %s" % (f.sev.upper(), f.rule, p.path, f.msg))
         if lang == "js":
             issues += js_contract_issues(orig, [new])
+            issues += js_logic_issues(new, user_text.replace(orig, ""))
         if st == "ok":
             verified += 1
     return issues, deps, len(patches), verified
@@ -757,6 +957,13 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
             rep.new_deps += [d for d in p_deps if d not in rep.new_deps]
     if kind in ("fix", "security"):
         rep.issues += js_contract_issues(user_text, [b.code for b in blocks if b.lang == "js"])
+    if editing:
+        for b in blocks:
+            if b.lang == "js":
+                rep.issues += [i for i in js_logic_issues(b.code, user_text) if i not in rep.issues]
+        for tok in unbacked_references(ans, user_text):
+            rep.issues.append("claims: your notes mention `%s`, but it appears nowhere in your code or in the files you were given "
+                              "(possibly invented); remove it or correct the note" % tok)
     # نطاق الفحص الأمني: بالكتابة كل الكتل، وبالتصحيح/الفحص الكتلة الأخيرة بس (لأنو الشرح فيه "قبل" فيه ثغرات)
     scope = blocks if kind == "write" else blocks[-1:]
     for b in scope:
@@ -824,7 +1031,7 @@ def footer(rep: Report, kind: str) -> str:
     if not rep.n_blocks or kind in ("explain", "review"):
         return ""
     by0 = lambda pre: any(i.startswith(pre) for i in rep.issues)  # noqa: E731
-    critical = by0("abbreviated:") or by0("patch:") or by0("contract:") or by0("security:")
+    critical = by0("abbreviated:") or by0("patch:") or by0("contract:") or by0("security:") or by0("logic:")
     lines = ["", "---", "🔎 **فحص Ryn code**" + (" — ⛔ لا تستعمل الجواب كما هو" if critical else "")]
     if rep.checked:
         lines.append("✅ الصيغة سليمة: " + "، ".join(_LANG_NAMES.get(k, k) for k in sorted(rep.checked)))
@@ -844,6 +1051,10 @@ def footer(rep: Report, kind: str) -> str:
             lines.append("ℹ️ ملفك الأصلي مو كامل بالمحادثة، فما قدرت أطبّق الباتش افتراضياً وأفحص نتيجتو")
     if by("security:"):
         lines.append("⛔ أمان: " + by("security:")[0][:170])
+    if by("logic:"):
+        lines.append("⛔ خطأ منطقي بالكود: " + by("logic:")[0][:190])
+    if by("claims:"):
+        lines.append("⚠️ الشرح بيذكر أشياء مو موجودة بالكود: " + "، ".join(i.split("`")[1] for i in by("claims:") if "`" in i)[:120])
     if rep.scanned:
         if rep.high:
             lines.append("⛔ باقي: " + "؛ ".join("%s (سطر %d)" % (f.rule, f.line) for f in rep.high[:3]))
