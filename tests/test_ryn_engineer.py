@@ -18,15 +18,29 @@ TWO_FUNCS = "```python\ndef a():\n    return 1\n\ndef b():\n    return 2\n```"
 
 
 class FakeRC:
-    def __init__(self, replies):
+    """rc وهمي: replies بالترتيب، وبيسجّل كل نداء (system, max_tier, exclude)."""
+
+    def __init__(self, replies, strong=True, weak=True):
         self.replies = list(replies)
         self.calls = []
+        self.strong, self.weak = strong, weak
+        self.last_key = "k1"
 
-    def ask(self, contents, deep=True, progress=None, text_only=True, system_extra=""):
-        self.calls.append({"contents": contents, "system": system_extra, "progress": progress})
+    def usable_chain(self, text_only=True, max_tier=3, exclude=()):
+        return ["m"] if ((self.strong and max_tier <= 2) or (self.weak and max_tier >= 3) or (self.strong and self.weak)) else []
+
+    def status(self):
+        return {"models": [{"label": "Gemini 4 Carbon", "tier": 1, "state": "limit", "resets_in": 5400},
+                           {"label": "Gemma", "tier": 3, "state": "ok", "resets_in": 0}]}
+
+    def ask(self, contents, deep=True, progress=None, text_only=True, system_extra="", max_tier=3, exclude=()):
+        self.calls.append({"contents": contents, "system": system_extra, "progress": progress,
+                           "max_tier": max_tier, "exclude": set(exclude)})
         r = self.replies.pop(0)
         if isinstance(r, Exception):
             raise r
+        if self.calls and len(self.calls) > 1 and exclude:
+            self.last_key = "k2"
         return r, "Ryn code · Fake"
 
 
@@ -38,11 +52,11 @@ def mk(text):
     return [types.SimpleNamespace(role="user", parts=[types.SimpleNamespace(text=text)])]
 
 
-def run(replies, text, **env):
+def run(replies, text, strong=True, weak=True, **env):
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     try:
-        rc = FakeRC(replies)
+        rc = FakeRC(replies, strong, weak)
         out = E.run(rc, B, mk(text), text)
         return rc, out
     finally:
@@ -774,6 +788,84 @@ class TestFakeJwtStubsRegression(unittest.TestCase):
     def test_repair_prompt_forbids_faking_missing_modules(self):
         rc, _ = run([ANS_FAKE_JWT, GOOD_PATCH], USER_JWT)
         self.assertIn("Do not replace a missing module", last_user_text(rc.calls[1]))
+
+
+HONEST_ASK = ("الملفين ./middleware/auth و./services/ai مو موجودين بالمحادثة، فما بقدر أعرف محتواهم ولا بخترع بدائل لهم. "
+              "ابعتلي ياهم، أو قلّي أكتبلك نسخة حقيقية وآمنة منهم بخطوة منفصلة.")
+USER_USED = ("صحح الأخطاء\n```js\nconst { chatRyn, analyzeExpenses } = require('./services/ai');\n"
+             "app.post('/a', async (req, res) => { const r = await chatRyn({ message: 'x' }); res.json(r); });\n"
+             "app.post('/b', async (req, res) => { res.json(await chatRyn({ message: 'y' })); });\n```")
+
+
+class TestStudentMode(unittest.TestCase):
+    """Ryn code "تلميذ": بوابة الجودة، أمثلة صح، حقائق محسوبة، رأي ثاني، وجواب صادق بدل كود مزوّر."""
+
+    def test_critical_task_with_only_weak_models_gets_an_honest_message(self):
+        rc, (ans, note) = run([], USER_JWT, strong=False, weak=True)
+        self.assertEqual(rc.calls, [])
+        self.assertIn("النماذج القوية خلصت حدّها", ans)
+        self.assertIn("1 ساعة و30 دقيقة", ans)
+        self.assertIn("RYN_CODE_MAX_TIER_CRITICAL=3", ans)
+
+    def test_gate_can_be_relaxed_and_does_not_touch_small_writes(self):
+        rc, _ = run([GOOD_PATCH], USER_JWT, strong=False, weak=True, RYN_CODE_MAX_TIER_CRITICAL="3")
+        self.assertEqual(len(rc.calls), 1)
+        rc, (ans, _n) = run([PY_OK], "اكتب دالة بايثون تجمع رقمين", strong=False, weak=True)
+        self.assertIn("def add", ans)
+
+    def test_tier_limits_are_passed_to_the_chain(self):
+        rc, _ = run([GOOD_PATCH], USER_JWT)
+        self.assertEqual(rc.calls[0]["max_tier"], 2)
+        rc, _ = run([PY_OK], "اكتب دالة بايثون تجمع رقمين")
+        self.assertEqual(rc.calls[0]["max_tier"], 3)
+
+    def test_second_opinion_from_another_model_replaces_junk(self):
+        rc, (ans, note) = run([ANS_FAKE_JWT, ANS_FAKE_JWT, ANS_FAKE_JWT, GOOD_PATCH], USER_JWT)
+        self.assertEqual(len(rc.calls), 4)
+        self.assertEqual(rc.calls[-1]["exclude"], {"k1"})
+        self.assertIn("A previous attempt", " ".join(p.text for p in rc.calls[-1]["contents"][-1].parts))
+        self.assertNotIn("dev-secret", ans)
+        self.assertIn("رأي نموذج تاني", note)
+
+    def test_second_opinion_can_be_disabled(self):
+        rc, (ans, note) = run([ANS_FAKE_JWT, ANS_FAKE_JWT, ANS_FAKE_JWT], USER_JWT, RYN_CODE_SECOND_OPINION="0")
+        self.assertEqual(len(rc.calls), 3)
+
+    def test_honest_ask_for_files_beats_fake_code(self):
+        rc, (ans, note) = run([ANS_FAKE_JWT, HONEST_ASK], USER_JWT)
+        self.assertEqual(len(rc.calls), 2)
+        self.assertIn("ابعتلي", ans)
+        self.assertNotIn("<github_patch", ans)
+        self.assertIn("طلب الملفات الناقصة", note)
+        self.assertNotIn("🛑", ans)
+
+    def test_usage_facts_refute_false_unused_claims(self):
+        facts = E.usage_facts(USER_USED)
+        self.assertTrue(any("`chatRyn`" in f and "used 2 times" in f for f in facts))
+        self.assertTrue(any("`analyzeExpenses`" in f and "used 0 times" in f for f in facts))
+        rc, _ = run([GOOD_PATCH], USER_USED)
+        self.assertIn("VERIFIED FACTS", rc.calls[0]["system"])
+        self.assertIn("used 2 times", rc.calls[0]["system"])
+
+    def test_false_unused_claim_is_flagged_only_when_really_used(self):
+        ans = "الاستيرادات `chatRyn` غير مستخدمة بالملف."
+        busy = "chatRyn(a); chatRyn(b); chatRyn(c);"
+        self.assertEqual(E.false_unused_claims(ans, busy), ["chatRyn"])
+        self.assertEqual(E.false_unused_claims(ans, "const { chatRyn } = require('x');"), [])
+        rep = E.analyze("```js\nconst a = 1;\nconst b = 2;\n```\n" + ans, "fix", None, busy)
+        self.assertTrue(any(i.startswith("claims:") and "chatRyn" in i for i in rep.issues))
+
+    def test_worked_examples_only_for_fix_and_security(self):
+        rc, _ = run([GOOD_PATCH], USER_JWT)
+        self.assertIn("WORKED EXAMPLES", rc.calls[0]["system"])
+        self.assertIn("Example A", rc.calls[0]["system"])
+        rc, _ = run([PY_OK], "اكتب دالة بايثون تجمع رقمين")
+        self.assertNotIn("WORKED EXAMPLES", rc.calls[0]["system"])
+
+    def test_no_strong_message_helper_handles_missing_status(self):
+        class Bare:
+            pass
+        self.assertIn("النماذج القوية خلصت", E.no_strong_model_message(Bare(), 2))
 
 
 if __name__ == "__main__":

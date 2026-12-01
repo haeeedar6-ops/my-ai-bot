@@ -311,6 +311,32 @@ class TestSystemExtra(Base):
             self.assertIn("code", bot.last_backend["system"])
 
 
+class TestTiersAndExclude(Base):
+    def test_tier_assignment(self):
+        self.assertEqual(ryn_code.tier_of("gemini_4_carbon"), 1)
+        self.assertEqual(ryn_code.tier_of("gemini_38_flash"), 2)
+        self.assertEqual(ryn_code.tier_of("gptoss_20b"), 3)
+        self.assertEqual(ryn_code.tier_of("unknown_model"), 3)
+
+    def test_max_tier_filters_chain_and_status_shows_tier(self):
+        only_strong = self.rc.usable_chain(True, max_tier=1)
+        self.assertTrue(only_strong and all(ryn_code.tier_of(c[0]) == 1 for c in only_strong))
+        self.assertEqual({m["tier"] for m in self.rc.status()["models"]} - {1, 2, 3}, set())
+
+    def test_ask_respects_max_tier_even_if_weaker_models_are_free(self):
+        for key in ("gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"):
+            self.bot.behavior[next(c[4] for c in ryn_code.CANDIDATES if c[0] == key)] = FakeErr(429, "quota per day")
+        with self.assertRaises(FakeErr):
+            self.rc.ask(contents(), max_tier=1)
+        ans, note = self.rc.ask(contents(), max_tier=3)
+        self.assertIn("Hydrogen", note)
+
+    def test_exclude_skips_models_and_last_key_is_recorded(self):
+        ans, note = self.rc.ask(contents(), exclude={"gemini_4_carbon"})
+        self.assertIn("Argon", note)
+        self.assertEqual(self.rc.last_key, "gemini_4_argon")
+
+
 class TestClassify(unittest.TestCase):
     def test_kinds(self):
         c = ryn_code.classify_error
