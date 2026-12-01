@@ -34,7 +34,7 @@ import ryn_guard as G
 
 log = logging.getLogger("ryn.engineer")
 
-ENGINE_VERSION = "8"          # بيظهر بالفوتر: بيفيد تعرف أي نسخة من المحرّك شغّالة عندك
+ENGINE_VERSION = "9"          # بيظهر بالفوتر: بيفيد تعرف أي نسخة من المحرّك شغّالة عندك
 MAX_CONTINUATIONS = 3
 MAX_REPAIR_ROUNDS = 2
 SCAN_LIMIT = 200_000          # أقصى حجم كود بنفحصو من المستخدم (حرف)
@@ -80,7 +80,23 @@ EXPLAIN PROTOCOL: explain what the code does step by step in clear simple langua
 LARGE = """
 LONG OUTPUT PROTOCOL: start with a short plan (files, responsibilities, data flow). Then give each file in full, one fenced block per file, in dependency order, with consistent names, signatures and fields across files. Never abbreviate. If you run out of space, stop at a clean function or file boundary and end with the exact line [[CONTINUE]]; you will be asked to continue."""
 
-_PROTOCOLS = {"fix": FIX, "security": SECURITY, "review": REVIEW, "explain": EXPLAIN}
+EXAMPLES = """
+WORKED EXAMPLES (copy the behavior, not the words):
+Example A. The code imports ./middleware/auth and ./services/ai but their source was not provided.
+ GOOD: say plainly that those two files are missing from what you can see, list the real bugs you CAN confirm in the given code, and ask the user to send the files (or to confirm that you should write real, secure implementations as a separate step). Leave the imports untouched.
+ BAD: deleting the imports and adding no-op functions, empty arrays, "stub" return values or `process.env.JWT_SECRET || 'dev'`. That silently disables features and opens a security hole.
+Example B. A correct edit uses a small exact SEARCH and a full REPLACE:
+<github_patch path="server.js" commit="Fail closed when JWT_SECRET is missing">
+<<<< SEARCH
+const secret = process.env.JWT_SECRET || 'changeme';
+====
+const secret = process.env.JWT_SECRET;
+if (!secret) throw new Error('JWT_SECRET is required');
+>>>> REPLACE
+</github_patch>
+Example C. Before you write "X is unused", count its uses in the file you were given; claim it only if the count is zero."""
+
+_PROTOCOLS = {"fix": FIX + EXAMPLES, "security": SECURITY + EXAMPLES, "review": REVIEW, "explain": EXPLAIN}
 
 # ---------------------------------------------------------------------------
 # تصنيف المهمة
@@ -361,6 +377,39 @@ def unresolved_local_imports(text: str) -> List[str]:
     return out[:6]
 
 
+_DESTRUCT_REQ = re.compile(r"""(?:const|let|var)\s*\{([^}]*)\}\s*=\s*require\(\s*['"]([^'"]+)['"]\s*\)""")
+
+
+def usage_facts(text: str) -> List[str]:
+    """حقائق محسوبة بالأدوات (مو تخمين): كم مرة انستعمل كل اسم مستورد بالملف."""
+    out: List[str] = []
+    for m in _DESTRUCT_REQ.finditer(text or ""):
+        for part in m.group(1).split(","):
+            name = part.split(":")[-1].split("=")[0].strip()
+            if not re.match(r"^[A-Za-z_$][\w$]*$", name):
+                continue
+            n = max(len(re.findall(r"(?<![\w$.])%s(?![\w$])" % re.escape(name), text)) - 1, 0)
+            out.append("`%s` (imported from %s) is used %d time%s in the given code" % (name, m.group(2), n, "" if n == 1 else "s"))
+    return out[:12]
+
+
+_UNUSED_PHRASE = re.compile(r"(?:غير|مش|مو)\s+(?:مستخدم|مستعمل)|ما\s+(?:ان)?(?:ستخدم|ستعمل)|not\s+used|unused|never\s+used", re.I)
+
+
+def false_unused_claims(ans: str, ctx: str) -> List[str]:
+    """الشرح بيقول "X غير مستخدم" وX مستخدم فعلاً بالملف اللي شافو النموذج."""
+    prose = _CODE_REGION.sub("", ans or "")
+    out: List[str] = []
+    for sent in re.split(r"[\n.؛;]", prose):
+        if not _UNUSED_PHRASE.search(sent):
+            continue
+        for name in _BACKTICK.findall(sent):
+            name = name.strip()
+            if re.match(r"^[A-Za-z_$][\w$]*$", name) and len(re.findall(r"(?<![\w$.])%s(?![\w$])" % re.escape(name), ctx or "")) >= 3 and name not in out:
+                out.append(name)
+    return out[:3]
+
+
 def build_hints(text: str) -> Tuple[str, Optional[str]]:
     """بيرجّع (نص الأدلّة للنموذج، أكبر كود بايثون عند المستخدم)."""
     blocks = extract_blocks(text, guess=True)[:4]
@@ -382,6 +431,10 @@ def build_hints(text: str) -> Tuple[str, Optional[str]]:
         inj = G.detect_injection(text or "")
     except Exception:  # noqa: BLE001
         inj = []
+    facts = usage_facts(text)
+    if facts:
+        lines.append("- VERIFIED FACTS (computed by tools; trust them over your own guess):")
+        lines += ["  * " + f for f in facts]
     missing = unresolved_local_imports(text)
     if missing:
         lines.append("- NOTE: the code imports local modules whose source was NOT given to you: " + ", ".join(missing) +
@@ -982,6 +1035,9 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
         for b in blocks:
             if b.lang == "js":
                 rep.issues += [i for i in js_logic_issues(b.code, user_text) if i not in rep.issues]
+        for name in false_unused_claims(ans, user_text):
+            rep.issues.append("claims: your notes say `%s` is unused, but it is used several times in the code you were given; "
+                              "correct or remove that claim" % name)
         for tok in unbacked_references(ans, user_text):
             rep.issues.append("claims: your notes mention `%s`, but it appears nowhere in your code or in the files you were given "
                               "(possibly invented); remove it or correct the note" % tok)
@@ -1097,6 +1153,32 @@ def footer(rep: Report, kind: str) -> str:
 # ---------------------------------------------------------------------------
 # التشغيل
 # ---------------------------------------------------------------------------
+def _fmt_secs(sec: int) -> str:
+    sec = max(0, int(sec))
+    h, m = sec // 3600, (sec % 3600) // 60
+    return ("%d ساعة و%d دقيقة" % (h, m)) if h else ("%d دقيقة" % max(m, 1))
+
+
+def no_strong_model_message(rc, max_tier: int) -> str:
+    try:
+        models = [m for m in rc.status().get("models", []) if m.get("tier", 3) <= max_tier]
+    except Exception:  # noqa: BLE001
+        models = []
+    soonest = min((m.get("resets_in", 0) for m in models if m.get("resets_in")), default=0)
+    lines = ["⏳ **النماذج القوية خلصت حدّها هلق**", "",
+             "طلبك (تصليح أو فحص ثغرات أو مشروع) بدو نموذج قوي. ما بحب أعطيك جواب من نموذج ضعيف لأنو غالباً بيطلّع كود مكسور أو مزوّر، "
+             "وهاد بيضيّع وقتك أكتر."]
+    if soonest:
+        lines.append("أقرب نموذج قوي برجع بعد حوالي %s." % _fmt_secs(soonest))
+    lines += ["", "شو بتقدر تعمل:",
+              "- استنى شوي وعيد الطلب.",
+              "- ضيف مفاتيح مزودين إضافيين (SambaNova و Mistral و NVIDIA) من إعدادات Render لتزيد النماذج القوية.",
+              "- أو اطلب شي أبسط (دالة وحدة مثلاً)، هاد بيشتغل حتى بالنماذج الأصغر.",
+              "",
+              "(إذا بدك تسمح بالنماذج الضعيفة لهالطلبات: `RYN_CODE_MAX_TIER_CRITICAL=3`)"]
+    return "\n".join(lines)
+
+
 def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[Callable[[str], None]] = None,
         cancelled: Optional[Callable[[], bool]] = None) -> Tuple[str, str]:
     """rc: RynCode ، b: وحدة bot (للأنواع). بيرجّع (الجواب النهائي، اسم الموديل + ملاحظات)."""
@@ -1128,6 +1210,20 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
         except Exception:  # noqa: BLE001
             return False
 
+    critical = kind in ("fix", "security") or (kind == "write" and large)
+    try:
+        max_tier = int(os.environ.get("RYN_CODE_MAX_TIER_CRITICAL", "2")) if critical else 3
+    except ValueError:
+        max_tier = 2
+    if critical and max_tier < 3:
+        try:   # بنتأكد في نموذج قوي متاح قبل ما نبدأ
+            strong = rc.usable_chain(text_only, max_tier=max_tier)
+            anyone = rc.usable_chain(text_only, max_tier=3)
+        except AttributeError:
+            strong = anyone = [1]
+        if not strong and anyone:
+            return no_strong_model_message(rc, max_tier), "Ryn code · ما في نموذج قوي متاح"
+
     hints, orig_py = ("", None)
     if kind in ("fix", "security", "review", "explain"):
         hints, orig_py = build_hints(text if extract_blocks(text, guess=True) else ctx)
@@ -1139,7 +1235,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
     def follow_up(ans: str, user_msg: str) -> str:
         c2 = list(contents) + [T.Content(role="model", parts=[T.Part(text=ans)]),
                                T.Content(role="user", parts=[T.Part(text=user_msg)])]
-        return rc.ask(c2, deep=True, progress=progress, text_only=text_only, system_extra=extra)[0]
+        return rc.ask(c2, deep=True, progress=progress, text_only=text_only, system_extra=extra, max_tier=max_tier)[0]
 
     def complete(ans: str) -> Tuple[str, bool]:
         did = False
@@ -1157,7 +1253,8 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
         return ans, did
 
     prog("🧠 Ryn code · عم حضّر الجواب...")
-    ans, note = rc.ask(contents, deep=True, progress=progress, text_only=text_only, system_extra=extra)
+    ans, note = rc.ask(contents, deep=True, progress=progress, text_only=text_only, system_extra=extra, max_tier=max_tier)
+    first_key = getattr(rc, "last_key", "")
     flags: List[str] = []
 
     ans, did = complete(ans)
@@ -1184,6 +1281,10 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             new, _ = complete(new)
             new = _CONT_MARK.sub("", new)
             if not has_deliverable(new):
+                critical_left = any(i.startswith(("abbreviated:", "security:", "patch:", "contract:", "logic:")) for i in rep.issues)
+                if critical_left and len(new.strip()) >= 60 and not analyze(new, kind, orig_py, ctx).issues:
+                    ans, rep = new, analyze(new, kind, orig_py, ctx)   # جواب صادق ("الملفات ناقصة، ابعتهم") أحسن من كود مزوّر
+                    flags.append("طلب الملفات الناقصة")
                 break
             rep2 = analyze(new, kind, orig_py, ctx)
             if len(rep2.issues) <= len(rep.issues):
@@ -1192,6 +1293,25 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
                     flags.append("صحّح نفسو")
             else:
                 break
+
+    if kind in ("fix", "security") and rep.issues and not out_of_time() and os.environ.get("RYN_CODE_SECOND_OPINION", "1") != "0":
+        prog("🧑‍⚖️ رأي نموذج تاني...")
+        try:
+            why = "\n".join("- " + i[:220] for i in rep.issues[:6])
+            note_txt = ("[A previous attempt at this task was rejected by automatic checks:\n" + why +
+                        "\nWrite a NEW, correct answer. If the real problem is that files are missing, say so and ask for them instead of faking them.]")
+            c2 = list(contents[:-1]) + [T.Content(role="user", parts=list(contents[-1].parts) + [T.Part(text=note_txt)])]
+            ans2, note2 = rc.ask(c2, deep=True, progress=progress, text_only=text_only, system_extra=extra, max_tier=max_tier,
+                                 exclude={first_key} if first_key else ())
+            ans2, _ = complete(ans2)
+            ans2 = _CONT_MARK.sub("", ans2)
+            rep2 = analyze(ans2, kind, orig_py, ctx)
+            if len(rep2.issues) < len(rep.issues):
+                ans, rep, note = ans2, rep2, note2
+                flags.append("رأي نموذج تاني")
+        except Exception as e:  # noqa: BLE001
+            skipped.append("الرأي التاني")
+            log.warning("ryn_engineer: الرأي التاني فشل: %s", str(e)[:160])
 
     if (kind == "write" and large and not rep.issues and not out_of_time()
             and os.environ.get("RYN_CODE_REVIEW", "1") != "0"):

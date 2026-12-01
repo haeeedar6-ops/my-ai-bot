@@ -65,6 +65,22 @@ CANDIDATES: Tuple[Tuple[str, str, str, str, str, int, str], ...] = (
     ("or_auto_free", "OpenRouter Auto (مجاني)", "OpenRouter", "or", "openrouter/free", 50, "openrouter"),
 )
 
+# مستوى جودة كل نموذج (حكم مني حسب الحجم والتخصص، مو اختبار أداء): 1 = كبير/قوي، 2 = كويس، 3 = صغير.
+# طلبات التصليح والفحص الأمني بتنحصر بالمستوى 1 و2 (RYN_CODE_MAX_TIER_CRITICAL) لأنو النماذج الصغيرة بتعطي كود مزوّر.
+TIERS = {
+    "gemini_4_carbon": 1, "gemini_4_argon": 1, "gemini_4_neon": 1, "gptoss_120b": 1, "nemotron_ultra_550b_or": 1,
+    "nemotron_ultra_550b_nv": 1, "sn_deepseek_v31": 1, "mistral_large": 1, "cohere_command_a_plus": 1,
+    "cf_gptoss_120b": 1, "sn_gptoss_120b": 1, "nemotron_ultra_253b": 1,
+    "codestral": 2, "gemini_4_hydrogen": 2, "gemini_38_flash": 2, "deepseek_v41_flash": 2, "qwen_38_27b_groq": 2,
+    "mistral_medium": 2, "nemotron_super_120b": 2, "sn_llama33_70b": 2, "cf_llama33_70b": 2, "cohere_command_a": 2,
+    "qwen_38_27b_or": 2,
+}
+
+
+def tier_of(key: str) -> int:
+    return TIERS.get(key, 3)
+
+
 # حدود المجموعات المشتركة (تقديرية، بتتعدّل بـ RYN_CODE_LIMIT_POOL_<NAME>)
 POOL_LIMITS = {"openrouter": 50, "cloudflare": 60}
 POOL_LABELS = {"openrouter": "OpenRouter", "cloudflare": "Cloudflare"}
@@ -120,6 +136,7 @@ class RynCode:
         self._lock = threading.RLock()
         self._state: Dict[str, Any] = {"day": _today(), "last": "", "last_ts": 0.0, "models": {}}
         self._cands = {c[0]: c for c in CANDIDATES}
+        self.last_key = ""
         self._load()
 
     # ---------- التخزين ----------
@@ -229,11 +246,12 @@ class RynCode:
                 out.append(c)
         return out
 
-    def usable_chain(self, text_only: bool = True) -> List[tuple]:
+    def usable_chain(self, text_only: bool = True, max_tier: int = 3, exclude=()) -> List[tuple]:
         with self._lock:
             self._roll_day()
             now = self._clock()
-            return [c for c in self.chain(text_only) if not self._blocked(c, now)]
+            return [c for c in self.chain(text_only)
+                    if tier_of(c[0]) <= max_tier and c[0] not in exclude and not self._blocked(c, now)]
 
     # ---------- الاستدعاء ----------
     def _call_gemini(self, model: str, contents, deep: bool, system_extra: str = "") -> str:
@@ -327,7 +345,7 @@ class RynCode:
 
     # ---------- التشغيل ----------
     def ask(self, contents, deep: bool = True, progress=None, text_only: bool = True,
-            system_extra: str = "") -> Tuple[str, str]:
+            system_extra: str = "", max_tier: int = 3, exclude=()) -> Tuple[str, str]:
         """بيجرّب النماذج بالترتيب لحد ما واحد يجاوب. بيرجّع (الجواب، اسم الموديل يلي جاوب)."""
         started = self._clock()
         try:
@@ -341,7 +359,7 @@ class RynCode:
         except Exception:
             pass
         tried: List[str] = []
-        for c in self.usable_chain(text_only):
+        for c in self.usable_chain(text_only, max_tier, exclude):
             if self._clock() - started > budget:
                 break
             with self._lock:   # ممكن يكون انحظر من فشل قبل شوي (مفتاح مرفوض أو حد مشترك)
@@ -361,6 +379,7 @@ class RynCode:
                 continue
             if ans and str(ans).strip():
                 self._mark_success(c, (prompt_len + len(ans)) // 3)
+                self.last_key = c[0]
                 note = "Ryn code · " + c[1]
                 if tried:
                     note += " (بعد ما تخطّيت: " + "، ".join(tried[:3]) + ")"
@@ -393,7 +412,7 @@ class RynCode:
                 elif why == "limit":
                     resets = int(_next_midnight(now) - now)
                 models.append({
-                    "key": c[0], "label": c[1], "provider": c[2], "rank": rank,
+                    "key": c[0], "label": c[1], "provider": c[2], "rank": rank, "tier": tier_of(c[0]),
                     "state": state, "state_label": STATE_LABELS.get(state, state),
                     "used": used, "limit": lim, "tokens": int(u.get("tokens", 0)),
                     "shared": POOL_LABELS.get(self._pool(c), ""),
