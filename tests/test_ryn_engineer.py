@@ -868,5 +868,78 @@ class TestStudentMode(unittest.TestCase):
         self.assertIn("النماذج القوية خلصت", E.no_strong_model_message(Bare(), 2))
 
 
+ANS_EDIT_OK = """الحل: نشيل getJwtSecret من الاستيراد ونفرض وجود JWT_SECRET.
+
+<ryn_edit file="server.js" commit="Fail closed on missing JWT_SECRET">
+<replace lines="const { verifyToken, getJwtSecret } = require('./middleware/auth');">
+const { verifyToken } = require('./middleware/auth');
+</replace>
+<insert_after lines="const app = express();">
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) throw new Error('JWT_SECRET is required');
+</insert_after>
+</ryn_edit>
+"""
+USER_EDIT = "صحح الأخطاء بملف server.js\n```js\n" + ORIG_SERVER.replace("const app = express();", "const app = express();") + "```"
+
+
+class TestEditProtocolInEngine(unittest.TestCase):
+    """النموذج بيكتب <ryn_edit> والمحرّك بيبني الباتش الدقيق ويفحصو."""
+
+    def test_edit_answer_is_compiled_applied_virtually_and_footer_says_so(self):
+        rc, (ans, note) = run([ANS_EDIT_OK], USER_EDIT)
+        self.assertEqual(len(rc.calls), 1)
+        self.assertNotIn("<ryn_edit", ans)
+        self.assertIn('<github_patch path="server.js"', ans)
+        self.assertIn("🧩 بنيت الباتش بنفسي", ans)
+        self.assertIn("طبّقت الباتش افتراضياً", ans)
+        self.assertNotIn("⛔ لا تستعمل", ans)
+        self.assertIn("الحل:", ans)
+
+    def test_protocol_teaches_ryn_edit_only_when_code_is_present(self):
+        rc, _ = run([ANS_EDIT_OK], USER_EDIT)
+        self.assertIn("EDIT PROTOCOL", rc.calls[0]["system"])
+        self.assertIn("<ryn_edit", rc.calls[0]["system"])
+        self.assertNotIn("<<<< SEARCH\nconst secret", rc.calls[0]["system"])
+        rc, _ = run([PY_OK], "اكتب دالة بايثون تجمع رقمين")
+        self.assertNotIn("EDIT PROTOCOL", rc.calls[0]["system"])
+
+    def test_bad_target_gets_a_precise_hint_and_is_repaired(self):
+        bad = ANS_EDIT_OK.replace("lines=\"const app = express();\"", "function=\"ghost\"")
+        rc, (ans, note) = run([bad, ANS_EDIT_OK], USER_EDIT)
+        self.assertEqual(len(rc.calls), 2)
+        self.assertIn("was not found", last_user_text(rc.calls[1]))
+        self.assertIn("Functions I can see", last_user_text(rc.calls[1]))
+        self.assertIn("<github_patch", ans)
+        self.assertIn("صحّح نفسو", note)
+
+    def test_unfixable_edit_blocks_and_is_flagged(self):
+        bad = ANS_EDIT_OK.replace("lines=\"const app = express();\"", "function=\"ghost\"")
+        rc, (ans, note) = run([bad, bad, bad, bad], USER_EDIT)
+        self.assertIn("⛔ تعليمات التعديل ما انطبقت", ans)
+        self.assertIn("⛔ لا تستعمل الجواب كما هو", ans)
+
+    def test_unclosed_edit_is_continued_by_repeating_the_last_line(self):
+        cut = ANS_EDIT_OK[:ANS_EDIT_OK.index("throw new Error('JWT_SECRET is required');")] + "throw ne"
+        rest = "if (!JWT_SECRET) throw new Error('JWT_SECRET is required');\n</insert_after>\n</ryn_edit>\n"
+        rc, (ans, note) = run([cut, rest], USER_EDIT)
+        self.assertEqual(len(rc.calls), 2)
+        self.assertIn("repeating the LAST LINE", last_user_text(rc.calls[1]))
+        self.assertIn("throw new Error('JWT_SECRET is required');", ans)
+        self.assertNotIn("throw ne\n", ans)
+        self.assertIn("🧩 بنيت الباتش", ans)
+
+    def test_stitch_line_prefix_replacement(self):
+        self.assertEqual(E.stitch("a();\nif (!X) throw ne", "if (!X) throw new Error('x');\nb();"),
+                         "a();\nif (!X) throw new Error('x');\nb();")
+
+    def test_legacy_github_patch_answers_still_work(self):
+        good = ('<github_patch path="server.js" commit="x">\n<<<< SEARCH\nconst app = express();\n====\n'
+                "const app = express();\nconst A = 1;\n>>>> REPLACE\n</github_patch>")
+        rc, (ans, note) = run([good], USER_EDIT)
+        self.assertIn("<github_patch", ans)
+        self.assertNotIn("🧩", ans)
+
+
 if __name__ == "__main__":
     unittest.main()
