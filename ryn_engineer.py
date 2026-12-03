@@ -31,10 +31,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import ryn_guard as G
+from ryn_edits import compile_edits
 
 log = logging.getLogger("ryn.engineer")
 
-ENGINE_VERSION = "9"          # بيظهر بالفوتر: بيفيد تعرف أي نسخة من المحرّك شغّالة عندك
+ENGINE_VERSION = "10"          # بيظهر بالفوتر: بيفيد تعرف أي نسخة من المحرّك شغّالة عندك
 MAX_CONTINUATIONS = 3
 MAX_REPAIR_ROUNDS = 2
 SCAN_LIMIT = 200_000          # أقصى حجم كود بنفحصو من المستخدم (حرف)
@@ -47,7 +48,7 @@ BASE = """You are Ryn code, a senior software engineer. Work like a careful prof
 2. Never invent APIs, packages, functions or flags. Prefer the standard library and well-known stable packages. If you are not sure something exists, say so or choose a safe alternative.
 3. Correctness first: handle empty/None/huge input, encoding, timeouts, partial failure and concurrency. Validate input. Use specific exceptions and clear error messages; no bare except and no silently swallowed errors.
 4. Secure by default: parameterized queries, output encoding, no eval/exec on input, no shell=True with user data, no hardcoded secrets (use environment variables), safe file paths, constant-time comparison for secrets, strong password hashing (bcrypt/argon2/scrypt), TLS verification on.
-5. Deliver complete runnable code: every import, no placeholders, no "..." and no comments like "rest of the code stays the same" (any language, including Arabic). If a file is too long to output in full, use the github_patch SEARCH/REPLACE format with SMALL exact SEARCH snippets (3-15 lines copied verbatim from the original), never put the whole file inside SEARCH. A SEARCH block must be text that ALREADY exists in a file you can see; to add a NEW file use <github_create path="...">full content</github_create>. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
+5. Deliver complete runnable code: every import, no placeholders, no "..." and no comments like "rest of the code stays the same" (any language, including Arabic). Never paste a whole existing file just to change a few lines. To add a NEW file use <github_create path="...">full content</github_create>. Consistent style and meaningful names; comments only where the logic is not obvious, and a comment must never claim something the code does not do.
 6. Before you answer, trace your code against the main example and one edge case, and check that every name is defined and every import is present. Also check: no variable shadows an outer one you still need (a destructured default like `model = 'x'` hides a module-level `model`); every function matches how its callers (visible in the files you were given) actually call it (argument count and object shape); never mutate the caller's input (use [...arr].sort(), not arr.sort()). Fix what you find silently.
 7. In your closing notes mention only file names, commands and environment variables that really appear in your code or in the files you were given; never invent them. Format: 1-2 lines of intro, then fenced code blocks with the language tag (one block per file; put the file path in the first line as a comment), then short notes: how to run, assumptions, limits. Answer in the user's language (for Arabic users: clear simple Arabic), keep identifiers in English.
 8. Do not write malware or code meant to attack systems the user does not own.
@@ -85,16 +86,24 @@ WORKED EXAMPLES (copy the behavior, not the words):
 Example A. The code imports ./middleware/auth and ./services/ai but their source was not provided.
  GOOD: say plainly that those two files are missing from what you can see, list the real bugs you CAN confirm in the given code, and ask the user to send the files (or to confirm that you should write real, secure implementations as a separate step). Leave the imports untouched.
  BAD: deleting the imports and adding no-op functions, empty arrays, "stub" return values or `process.env.JWT_SECRET || 'dev'`. That silently disables features and opens a security hole.
-Example B. A correct edit uses a small exact SEARCH and a full REPLACE:
-<github_patch path="server.js" commit="Fail closed when JWT_SECRET is missing">
-<<<< SEARCH
-const secret = process.env.JWT_SECRET || 'changeme';
-====
+Example B. A correct edit names its target; it never copies old code:
+<ryn_edit file="server.js" commit="Fail closed when JWT_SECRET is missing">
+<replace lines="const secret = process.env.JWT_SECRET || 'changeme';">
 const secret = process.env.JWT_SECRET;
 if (!secret) throw new Error('JWT_SECRET is required');
->>>> REPLACE
-</github_patch>
+</replace>
+</ryn_edit>
 Example C. Before you write "X is unused", count its uses in the file you were given; claim it only if the count is zero."""
+
+EDIT_PROTOCOL = """
+EDIT PROTOCOL (to change an existing file that appears in this conversation; it replaces any other instruction about github_patch or SEARCH/REPLACE):
+Write one <ryn_edit file="PATH" commit="short message"> block per file. The system turns it into an exact, verified patch, so you never copy old code. Operations:
+- <replace function="NAME">the complete new function</replace>  (Python methods: Class.method; also class="NAME")
+- <replace route="POST /api/path">the complete new Express route statement</replace>
+- <replace lines="one or more exact existing lines">new code</replace>  (add occurrence="2" if those lines appear more than once)
+- <insert_after function="NAME">...</insert_after>, <insert_before route="GET /x">...</insert_before>, <insert_after lines="...">...</insert_after>
+- <delete function="NAME"/>, <delete lines="..."/>
+Write the new code WITHOUT markdown fences. Replace whole functions, never fragments of them. Leave every other function and route untouched. If the file you need to edit is not in the conversation, say so and ask for it."""
 
 _PROTOCOLS = {"fix": FIX + EXAMPLES, "security": SECURITY + EXAMPLES, "review": REVIEW, "explain": EXPLAIN}
 
@@ -451,8 +460,10 @@ def build_hints(text: str) -> Tuple[str, Optional[str]]:
     return out[:4500], orig_py
 
 
-def playbook(kind: str, large: bool, hints: str = "") -> str:
+def playbook(kind: str, large: bool, hints: str = "", edit: bool = False) -> str:
     parts = [BASE, _PROTOCOLS.get(kind, "")]
+    if edit and kind in ("fix", "security", "write", "review"):
+        parts.append(EDIT_PROTOCOL)
     if large:
         parts.append(LARGE)
     if hints:
@@ -468,7 +479,7 @@ _CONT_MARK = re.compile(r"\s*\[\[CONTINUE\]\]\s*$")
 
 def has_deliverable(text: str) -> bool:
     """هل الجواب فيه كود مسلَّم (كتلة كود أو وسم github_*)؟"""
-    return bool(extract_blocks(text or "")) or bool(re.search(r"<github_(?:patch|create)\b", text or "", re.I))
+    return bool(extract_blocks(text or "")) or bool(re.search(r"<(?:github_(?:patch|create)|ryn_edit)\b", text or "", re.I))
 
 
 def needs_continuation(ans: str) -> bool:
@@ -476,8 +487,8 @@ def needs_continuation(ans: str) -> bool:
     if a.count("```") % 2 == 1 or _CONT_MARK.search(a):
         return True
     # باتش GitHub مفتوح ما انسكّر
-    opens = len(re.findall(r"<github_(?:patch|create)\b[^>]*>", a, re.I))
-    closes = len(re.findall(r"</github_(?:patch|create)>", a, re.I))
+    opens = len(re.findall(r"<(?:github_(?:patch|create)|ryn_edit)\b[^>]*>", a, re.I))
+    closes = len(re.findall(r"</(?:github_(?:patch|create)|ryn_edit)>", a, re.I))
     return opens > closes
 
 
@@ -497,7 +508,12 @@ def stitch(ans: str, more: str) -> str:
     if ans.count("```") % 2 == 1:   # كنا جوّا كتلة كود
         more = re.sub(r"^\s*```[A-Za-z0-9_+#.\-]*[ \t]*\n", "", more, count=1)
     more = re.sub(r"^[ \t]*(?:\.{3}|…)[ \t]?", "", more, count=1)   # "...parsed," -> "parsed,"
-    # تكرار على مستوى الحرف (الجواب انقطع بنص سطر والإكمال أعاد آخر كلماتو)
+    # الجواب انقطع بنص سطر والإكمال بدأ بإعادة السطر كامل: منستبدل الجزء الناقص بالسطر الكامل
+    last = ans.rsplit("\n", 1)[-1]
+    first = more.split("\n", 1)[0]
+    if len(last.strip()) >= 3 and first.strip().startswith(last.strip()):
+        return ans[:len(ans) - len(last)] + more
+    # تكرار على مستوى الحرف (الإكمال أعاد آخر كلمات)
     tail = ans[-200:]
     for k in range(min(200, len(tail), len(more)), 3, -1):
         if tail.endswith(more[:k]) and more[:k].strip():
@@ -508,8 +524,8 @@ def stitch(ans: str, more: str) -> str:
 def continue_prompt(ans: str) -> str:
     tail = "\n".join((ans or "").rstrip().splitlines()[-12:])
     return ("Your answer was cut off. The last lines you wrote were:\n```\n" + tail + "\n```\n"
-            "Continue from the exact character where it stopped (even in the middle of a line). Do NOT start with '...', do not repeat "
-            "anything you already wrote and do not re-introduce the answer. If you were inside a code block, continue the code directly "
+            "Start your reply by repeating the LAST LINE above in full (the complete line, exactly as it should read), then continue with "
+            "the next lines. Do NOT start with '...', do not repeat anything else and do not re-introduce the answer. If you were inside a code block, continue the code directly "
             "(no new opening fence) and close the block when done; if you were inside a github_patch, finish the current SEARCH/REPLACE "
             "block and close it with </github_patch>. Then finish the remaining files and notes. If everything is complete, reply with a "
             "single closing fence.")
@@ -588,7 +604,7 @@ def _norm(t: str) -> str:
     return "\n".join(x.rstrip() for x in (t or "").replace("\r\n", "\n").split("\n"))
 
 
-def validate_patches(ans: str, user_text: str = "") -> List[str]:
+def validate_patches(ans: str, user_text: str = "", check_size: bool = True) -> List[str]:
     """تحقق من بلوكات <github_patch>: مسكّرة، فيها SEARCH/====/REPLACE، وSEARCH صغير ومطابق حرفياً للأصل."""
     issues: List[str] = []
     a = ans or ""
@@ -615,7 +631,7 @@ def validate_patches(ans: str, user_text: str = "") -> List[str]:
                 issues.append("patch: the SEARCH block for %s is not text from an existing file; it looks like a NEW file. Use "
                               "<github_create path=\"%s\">full content</github_create> instead of SEARCH/REPLACE" % (p.path or "a file", p.path))
                 continue
-            if n > 60:
+            if n > 60 and check_size:
                 issues.append("patch: a SEARCH block is %d lines long; use a small exact snippet (3-15 lines), never the whole file" % n)
                 continue
             first = next((x.strip() for x in srch.splitlines() if x.strip()), "")
@@ -827,7 +843,7 @@ _BACKTICK = re.compile(r"`([^`\n]{2,80})`")
 _ENV_TOKEN = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
 _PATH_TOKEN = re.compile(r"^[\w.\-/]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|json|html|css|md|ya?ml|sh|env)$", re.I)
 _GENERIC_FILES = {"package.json", "package-lock.json", "requirements.txt", "readme.md", ".env", "tsconfig.json", "dockerfile"}
-_CODE_REGION = re.compile(r"```.*?(?:```|\Z)|<github_(?:patch|create|delete)\b.*?(?:</github_(?:patch|create|delete)>|\Z)", re.S | re.I)
+_CODE_REGION = re.compile(r"```.*?(?:```|\Z)|<github_(?:patch|create|delete)\b.*?(?:</github_(?:patch|create|delete)>|\Z)|<ryn_edit\b.*?(?:</ryn_edit>|\Z)", re.S | re.I)
 
 
 def unbacked_references(ans: str, ctx: str) -> List[str]:
@@ -983,6 +999,7 @@ class Report:
     new_deps: List[str] = field(default_factory=list)
     patches: int = 0
     patches_verified: int = 0
+    compiled: int = 0
 
 
 def _defines(code: str) -> set:
@@ -992,8 +1009,9 @@ def _defines(code: str) -> set:
         return set()
 
 
-def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str = "") -> Report:
+def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str = "", compiled: int = 0) -> Report:
     rep = Report()
+    rep.compiled = compiled
     raw = extract_blocks(ans)
     # بلوكات الأوامر ("npm install / node server.js") تعليمات تشغيل مو كود مسلَّم، وبلوكات الباتش بتنفحص بعدين
     blocks = [b for b in raw if _substantive(b)
@@ -1004,7 +1022,7 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
             rep.issues.append("patch: github_create for %s is not closed (the file was cut off)" % path)
         if content.strip():
             blocks.append(Block(lang_from_path(path), content, True, len(raw) + k))
-    rep.n_blocks = len(blocks) + (1 if "<github_patch" in (ans or "") else 0)
+    rep.n_blocks = len(blocks) + (1 if re.search(r"<(?:github_patch|ryn_edit)\b", ans or "") else 0)
     for b in blocks:
         if not b.closed:
             rep.issues.append("syntax: block %d (%s) is cut off: the code fence was never closed" % (b.index + 1, b.lang or "?"))
@@ -1025,7 +1043,7 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
                 rep.issues.append("abbreviated: block %d (%s) line %d is a placeholder instead of real code: %s"
                                   % (b.index + 1, b.lang, ln, snippet))
         if "<github_patch" in (ans or ""):
-            rep.issues += validate_patches(ans, user_text)
+            rep.issues += validate_patches(ans, user_text, check_size=not compiled)
             p_issues, p_deps, rep.patches, rep.patches_verified = analyze_patches(ans, user_text)
             rep.issues += [i for i in p_issues if i not in rep.issues]
             rep.new_deps += [d for d in p_deps if d not in rep.new_deps]
@@ -1111,7 +1129,7 @@ def footer(rep: Report, kind: str) -> str:
     if not rep.n_blocks or kind in ("explain", "review"):
         return ""
     by0 = lambda pre: any(i.startswith(pre) for i in rep.issues)  # noqa: E731
-    critical = by0("abbreviated:") or by0("patch:") or by0("contract:") or by0("security:") or by0("logic:")
+    critical = by0("abbreviated:") or by0("patch:") or by0("contract:") or by0("security:") or by0("logic:") or by0("edit:")
     lines = ["", "---", "🔎 **فحص Ryn code** (v%s)" % ENGINE_VERSION + (" — ⛔ لا تستعمل الجواب كما هو" if critical else "")]
     if rep.checked:
         lines.append("✅ الصيغة سليمة: " + "، ".join(_LANG_NAMES.get(k, k) for k in sorted(rep.checked)))
@@ -1124,6 +1142,10 @@ def footer(rep: Report, kind: str) -> str:
         lines.append("⛔ الباتش مو سليم، ما رح ينطبق: " + by("patch:")[0][:160])
     if by("contract:"):
         lines.append("⚠️ ممكن التعديل شال شي موجود: " + by("contract:")[0][:170])
+    if rep.compiled:
+        lines.append("🧩 بنيت الباتش بنفسي من تعليمات التعديل: SEARCH مطابق حرفياً للأصل، وطبّقتو افتراضياً وفحصت الملف الناتج")
+    if by("edit:"):
+        lines.append("⛔ تعليمات التعديل ما انطبقت: " + by("edit:")[0][:190])
     if rep.patches:
         if rep.patches_verified == rep.patches:
             lines.append("✅ طبّقت الباتش افتراضياً على ملفك: بينطبق والصيغة سليمة بعد التعديل")
@@ -1227,7 +1249,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
     hints, orig_py = ("", None)
     if kind in ("fix", "security", "review", "explain"):
         hints, orig_py = build_hints(text if extract_blocks(text, guess=True) else ctx)
-    extra = playbook(kind, large, hints)
+    extra = playbook(kind, large, hints, edit=bool(task.get("has_code")) or "```" in ctx)
 
     T = b.types
     skipped: List[str] = []
@@ -1252,6 +1274,14 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             ans, did = stitch(ans, more), True
         return ans, did
 
+    def process(a: str) -> Tuple[str, Report]:
+        """بيشيل علامة الإكمال، بيبني الباتشات من <ryn_edit>، وبيحلّل الجواب."""
+        a = _CONT_MARK.sub("", a)
+        a, e_issues, n_ok = compile_edits(a, ctx)
+        r = analyze(a, kind, orig_py, ctx, compiled=n_ok)
+        r.issues = e_issues + [i for i in r.issues if i not in e_issues]
+        return a, r
+
     prog("🧠 Ryn code · عم حضّر الجواب...")
     ans, note = rc.ask(contents, deep=True, progress=progress, text_only=text_only, system_extra=extra, max_tier=max_tier)
     first_key = getattr(rc, "last_key", "")
@@ -1260,9 +1290,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
     ans, did = complete(ans)
     if did:
         flags.append("كمّل الكود")
-    ans = _CONT_MARK.sub("", ans)
-
-    rep = analyze(ans, kind, orig_py, ctx)
+    ans, rep = process(ans)
     if kind in ("write", "fix", "security"):
         for rnd in range(MAX_REPAIR_ROUNDS):
             if not rep.issues or out_of_time():
@@ -1279,14 +1307,13 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
                 rep.issues = []
                 break
             new, _ = complete(new)
-            new = _CONT_MARK.sub("", new)
+            new, rep2 = process(new)
             if not has_deliverable(new):
-                critical_left = any(i.startswith(("abbreviated:", "security:", "patch:", "contract:", "logic:")) for i in rep.issues)
-                if critical_left and len(new.strip()) >= 60 and not analyze(new, kind, orig_py, ctx).issues:
-                    ans, rep = new, analyze(new, kind, orig_py, ctx)   # جواب صادق ("الملفات ناقصة، ابعتهم") أحسن من كود مزوّر
+                critical_left = any(i.startswith(("abbreviated:", "security:", "patch:", "contract:", "logic:", "edit:")) for i in rep.issues)
+                if critical_left and len(new.strip()) >= 60 and not rep2.issues:
+                    ans, rep = new, rep2   # جواب صادق ("الملفات ناقصة، ابعتهم") أحسن من كود مزوّر
                     flags.append("طلب الملفات الناقصة")
                 break
-            rep2 = analyze(new, kind, orig_py, ctx)
             if len(rep2.issues) <= len(rep.issues):
                 ans, rep = new, rep2
                 if "صحّح نفسو" not in flags:
@@ -1304,8 +1331,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             ans2, note2 = rc.ask(c2, deep=True, progress=progress, text_only=text_only, system_extra=extra, max_tier=max_tier,
                                  exclude={first_key} if first_key else ())
             ans2, _ = complete(ans2)
-            ans2 = _CONT_MARK.sub("", ans2)
-            rep2 = analyze(ans2, kind, orig_py, ctx)
+            ans2, rep2 = process(ans2)
             if len(rep2.issues) < len(rep.issues):
                 ans, rep, note = ans2, rep2, note2
                 flags.append("رأي نموذج تاني")
@@ -1322,9 +1348,8 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             if defects and rv.strip().upper().rstrip(".") != "NONE" and not out_of_time():
                 new = follow_up(ans, fix_defects_prompt(defects))
                 new, _ = complete(new)
-                new = _CONT_MARK.sub("", new)
+                new, rep2 = process(new)
                 if has_deliverable(new):
-                    rep2 = analyze(new, kind, orig_py, ctx)
                     if len(rep2.issues) <= len(rep.issues):
                         ans, rep = new, rep2
                         flags.append("راجع نفسو")
@@ -1333,7 +1358,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             log.warning("ryn_engineer: المراجعة فشلت: %s", str(e)[:160])
 
     final = ans.rstrip() + "\n" + footer(rep, kind)
-    risky = [i for i in rep.issues if i.startswith(("abbreviated:", "patch:", "contract:", "syntax:", "security:", "logic:"))]
+    risky = [i for i in rep.issues if i.startswith(("abbreviated:", "patch:", "contract:", "syntax:", "security:", "logic:", "edit:"))]
     if risky and re.search(r"<github_(?:patch|create|delete)\b", final, re.I):
         # ما منرفع ملف مختصر/باتش مكسور على مستودعك بدون ما تشوف: منعطّل الوسوم ومنخبّرك
         final = re.sub(r"<(/?)github_(patch|create|delete)\b", r"‹\1github_\2", final, flags=re.I)
