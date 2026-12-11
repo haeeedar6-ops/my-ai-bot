@@ -6,6 +6,8 @@ import time
 import types
 import unittest
 from unittest import mock
+os.environ["RYN_CODE_GEMINI_PAID"] = "1"   # الاختبارات بتفترض مفتاح Gemini مدفوع (Carbon/Argon/Neon)
+
 
 
 class TestRynCodeFlow(unittest.TestCase):
@@ -168,6 +170,28 @@ class TestRynCodeFlow(unittest.TestCase):
         self.assertEqual(out.get("status"), "done", out)
         self.assertEqual(extras, [""])
         self.assertNotIn("فحص Ryn code", str(out))
+
+    def test_history_cap_is_larger_in_code_mode_so_big_files_survive_follow_ups(self):
+        h = self._auth()
+        big = "x" * 300000
+        history = [{"role": "user", "text": big}, {"role": "model", "text": "تمام"}]
+        seen = []
+
+        class SpyRC:
+            def ask(self_, contents, **k):
+                seen.append(len(contents[0].parts[0].text))
+                return "تمام", "Ryn code · Gemini 4 Carbon"
+
+        self.client.post("/api/model", json={"id": "code"}, headers=h)
+        with mock.patch.object(self.webapp, "get_ryn_code", lambda b: SpyRC()):
+            out = self._chat(h, message="هاي", history=history)
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertEqual(seen[0], 300000)                    # وضع Ryn code: السجل بيتحمّل ملف كبير كامل
+        self.client.post("/api/model", json={"id": "gemini"}, headers=h)
+        TestRynCodeFlow.last_default_contents = None
+        out = self._chat(h, message="هاي", history=history)
+        self.assertEqual(out.get("status"), "done", out)
+        self.assertEqual(len(TestRynCodeFlow.last_default_contents[0].parts[0].text), 150000)   # الأوضاع التانية: السقف القديم
 
     def test_skills_route_lists_catalog(self):
         h = self._auth()

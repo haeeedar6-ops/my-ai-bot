@@ -26,12 +26,14 @@ class FakeRC:
         self.strong, self.weak = strong, weak
         self.last_key = "k1"
 
-    def usable_chain(self, text_only=True, max_tier=3, exclude=()):
+    def usable_chain(self, text_only=True, max_tier=3, exclude=(), need_chars=0):
+        if need_chars and getattr(self, "too_big", False):
+            return []
         return ["m"] if ((self.strong and max_tier <= 2) or (self.weak and max_tier >= 3) or (self.strong and self.weak)) else []
 
     def status(self):
-        return {"models": [{"label": "Gemini 4 Carbon", "tier": 1, "state": "limit", "resets_in": 5400},
-                           {"label": "Gemma", "tier": 3, "state": "ok", "resets_in": 0}]}
+        return {"models": [{"label": "Gemini 4 Carbon", "tier": 1, "state": "limit", "resets_in": 5400, "capacity_chars": 2000000},
+                           {"label": "Gemma", "tier": 3, "state": "ok", "resets_in": 0, "capacity_chars": 24000}]}
 
     def ask(self, contents, deep=True, progress=None, text_only=True, system_extra="", max_tier=3, exclude=()):
         self.calls.append({"contents": contents, "system": system_extra, "progress": progress,
@@ -939,6 +941,172 @@ class TestEditProtocolInEngine(unittest.TestCase):
         rc, (ans, note) = run([good], USER_EDIT)
         self.assertIn("<github_patch", ans)
         self.assertNotIn("🧩", ans)
+
+
+ANS_ASKS_FILES = """ما في كود بالرسالة، أرسل لي server.js.
+
+```javascript
+// BAD: Stub
+module.exports = {
+  analyzeExpenses: (data) => ({ status: 'ok' })
+}
+```
+
+```javascript
+// services/ai.js (Real Implementation Example)
+const logger = require('../utils/logger');
+
+/**
+ * Analyzes expenses.
+ * @returns {Promise<Object>} Analysis result.
+ */
+async function analyzeExpenses(userId, transactions) {
+  if (!Array.isArray(transactions)) {
+    return { summary: 'none' };
+  }
+  logger.info('x');
+  return { total: transactions.length };
+}
+
+module.exports = { analyzeExpenses };
+```
+"""
+
+
+class TestLastResponseRegressions(unittest.TestCase):
+    """رد حقيقي خامس: إنذارات كاذبة (JSDoc، مثال BAD) + وحدة محلية مخترعة + المحرّك كان بيتجاهل رسائل المحادثة القديمة."""
+
+    def test_jsdoc_generics_are_not_jsx_but_real_jsx_still_is(self):
+        self.assertEqual(E.check_syntax("js", "/** @returns {Promise<Object>} */\nasync function f() {\n  return {};\n}\n")[0], "ok")
+        self.assertEqual(E.check_syntax("js", "const A = () => <div>hi</div>;\nexport default A;\n")[0], "skipped")
+        self.assertEqual(E.check_syntax("js", "const A = () => (\n  <Card title='x' />\n);\n")[0], "skipped")
+
+    def test_negative_example_comments_are_not_placeholders(self):
+        self.assertEqual(E.find_placeholders("// BAD: Stub\nmodule.exports = {}\n", "js"), [])
+        self.assertEqual(E.find_placeholders("// لا تفعل هيك: stub\nx()\n", "js"), [])
+        self.assertTrue(E.find_placeholders("// Stub implementation\nx()\n", "js"))
+
+    def test_invented_local_modules(self):
+        code = "const logger = require('../utils/logger');\nconst a = require('./real');"
+        self.assertEqual(E.invented_local_modules([code], "const a = require('./real');"), ["utils/logger"])
+        self.assertEqual(E.invented_local_modules([code], "utils/logger real"), [])
+        created = '<github_create path="utils/logger.js" commit="x">\nmodule.exports = {};\n</github_create>'
+        self.assertEqual(E.invented_local_modules([code], "real", created), [])
+
+    def test_real_answer_replay(self):
+        rep = E.analyze(ANS_ASKS_FILES, "fix", None, "صحح الأخطاء")
+        text = "\n".join(rep.issues)
+        self.assertNotIn("abbreviated:", text)
+        self.assertIn("utils/logger", text)
+        self.assertEqual(rep.checked.get("js"), 2)
+        f = E.footer(rep, "fix")
+        self.assertNotIn("ما فحصت صيغة: js", f)
+        self.assertIn("✅ الصيغة سليمة: JavaScript", f)
+
+    def test_unchecked_never_contradicts_checked(self):
+        rep = E.Report(n_blocks=2, checked={"js": 1}, unchecked=["js", "html"])
+        self.assertIn("ما فحصت صيغة: html", E.footer(rep, "write"))
+        self.assertNotIn("ما فحصت صيغة: js", E.footer(rep, "write"))
+
+    def _history(self, last_user, model_reply="تمام استلمت الملف"):
+        T = B.types
+        mk_c = lambda role, t: T.Content(role=role, parts=[T.Part(text=t)])  # noqa: E731
+        return [mk_c("user", USER_EDIT), mk_c("model", model_reply), mk_c("user", last_user)]
+
+    def test_file_sent_in_an_earlier_message_is_still_found(self):
+        rc = FakeRC([ANS_EDIT_OK])
+        contents = self._history("صحح الأخطاء")
+        ans, note = E.run(rc, B, contents, "صحح الأخطاء")
+        self.assertEqual(len(rc.calls), 1)
+        self.assertIn("DEBUGGING PROTOCOL", rc.calls[0]["system"])
+        self.assertIn("EDIT PROTOCOL", rc.calls[0]["system"])
+        self.assertIn("🧩 بنيت الباتش بنفسي", ans)
+        self.assertNotIn("<ryn_edit", ans)
+
+    def test_thanks_after_code_is_not_treated_as_a_code_task(self):
+        rc = FakeRC(["العفو!"])
+        ans, note = E.run(rc, B, self._history("شكراً"), "شكراً")
+        self.assertEqual(rc.calls[0]["system"], "")
+        self.assertEqual(ans.strip(), "العفو!")
+
+    def test_removal_intent_comes_from_the_latest_message_only(self):
+        codes = [E.extract_blocks(DRAFT_ABBREVIATED)[0].code]
+        history = "احذف المسار d من قبل\n" + USER_EXPRESS
+        self.assertEqual(E.js_contract_issues(history, codes), [])
+        self.assertTrue(E.js_contract_issues(history, codes, intent_text="صحح الأخطاء"))
+
+    def test_unused_claim_is_counted_per_file_copy_not_across_duplicates(self):
+        two_copies = ("```js\nchatRyn(a); chatRyn(b);\n```\n```js\nchatRyn(a); chatRyn(b);\n```")
+        self.assertEqual(E.false_unused_claims("`chatRyn` غير مستخدم", two_copies), [])
+        one_busy = "```js\nchatRyn(a); chatRyn(b); chatRyn(c);\n```"
+        self.assertEqual(E.false_unused_claims("`chatRyn` غير مستخدم", one_busy), ["chatRyn"])
+
+
+class TestSizeAwareness(unittest.TestCase):
+    """حجم الإدخال: ما بنبعت شي مقطوع بصمت، وبنقول للمستخدم صراحة."""
+
+    def test_critical_task_too_big_for_every_available_model_gets_a_clear_message(self):
+        rc = FakeRC([])
+        rc.too_big = True
+        ans, note = E.run(rc, B, mk(USER_JWT), USER_JWT)
+        self.assertEqual(rc.calls, [])
+        self.assertIn("أكبر من اللي بتتحمّلو", ans)
+        self.assertIn("24,000", ans)
+        self.assertIn("Hydrogen", ans)
+        self.assertIn("الإدخال كبير", note)
+
+    def test_normal_size_is_untouched(self):
+        rc = FakeRC([GOOD_PATCH])
+        ans, note = E.run(rc, B, mk(USER_JWT), USER_JWT)
+        self.assertEqual(len(rc.calls), 1)
+
+    def test_too_big_message_survives_missing_status(self):
+        class Bare:
+            pass
+        self.assertIn("حجم الطلب", E.too_big_message(Bare(), 123456))
+        self.assertIn("123,456", E.too_big_message(Bare(), 123456))
+
+
+class TestBigFiles(unittest.TestCase):
+    """ملفات كبيرة (7000 سطر تقريباً): ما بنقطع الفحص بصمت، وبنقول لو انفحص جزء."""
+
+    BIG_JS = "const express = require('express');\nconst app = express();\n" + "".join(
+        "function h%d(req, res) {\n  const v = Number(req.query.v || %d);\n  return res.json({ id: %d, v });\n}\napp.get('/h%d', h%d);\n" % (i, i, i, i, i)
+        for i in range(2500)) + "module.exports = app;\n"
+
+    def test_limits_cover_files_of_about_seven_thousand_lines(self):
+        self.assertGreater(E.SCAN_LIMIT, 1_000_000)
+        self.assertGreater(self.BIG_JS.count("\n"), 12000)
+        self.assertGreater(len(self.BIG_JS), 300_000)
+
+    def test_large_file_is_fully_syntax_checked_and_scanned(self):
+        import shutil
+        if shutil.which("node"):
+            self.assertEqual(E.check_syntax("js", self.BIG_JS)[0], "ok")
+        self.assertEqual(E.scan_block("js", self.BIG_JS), [])
+
+    def test_edit_on_a_huge_file_builds_a_small_exact_patch(self):
+        ctx = "صحح server.js\n```js\n" + self.BIG_JS + "```"
+        ans = ('<ryn_edit file="server.js" commit="c"><replace function="h1234">'
+               "function h1234(req, res) {\n  return res.json({ ok: true });\n}</replace></ryn_edit>")
+        rc = FakeRC([ans])
+        out, note = E.run(rc, B, mk(ctx), ctx)
+        self.assertIn("🧩 بنيت الباتش بنفسي", out)
+        self.assertLess(len(out), 6000)                      # الجواب صغير مهما كبر الملف
+        self.assertNotIn("الملف كامل بعد التعديل", out)      # أكبر من 600 سطر: بس الباتش والـ diff
+
+    def test_partial_scan_is_reported_honestly(self):
+        old = E.SCAN_LIMIT
+        E.SCAN_LIMIT = 60
+        try:
+            rep = E.analyze("```python\n" + "x = 1\n" * 40 + "```", "write", None, "اكتب كود")
+            self.assertEqual(rep.partial_scan, 60)
+            self.assertIn("فحصت أول 60 حرف بس", E.footer(rep, "write"))
+        finally:
+            E.SCAN_LIMIT = old
+        rep2 = E.analyze("```python\nx = 1\ny = 2\n```", "write", None, "اكتب كود")
+        self.assertEqual(rep2.partial_scan, 0)
+        self.assertNotIn("فحصت أول", E.footer(rep2, "write"))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ import tempfile
 import time
 import types
 import unittest
+os.environ["RYN_CODE_GEMINI_PAID"] = "1"   # الاختبارات بتفترض مفتاح Gemini مدفوع (Carbon/Argon/Neon)
+
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ryn_code  # noqa: E402
@@ -324,17 +326,75 @@ class TestTiersAndExclude(Base):
         self.assertEqual({m["tier"] for m in self.rc.status()["models"]} - {1, 2, 3}, set())
 
     def test_ask_respects_max_tier_even_if_weaker_models_are_free(self):
-        for key in ("gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"):
+        for key in ("gemini_4_carbon", "gemini_4_argon", "gemini_4_neon", "gemini_4_hydrogen"):
             self.bot.behavior[next(c[4] for c in ryn_code.CANDIDATES if c[0] == key)] = FakeErr(429, "quota per day")
         with self.assertRaises(FakeErr):
             self.rc.ask(contents(), max_tier=1)
         ans, note = self.rc.ask(contents(), max_tier=3)
-        self.assertIn("Hydrogen", note)
+        self.assertIn("3.8 Flash", note)
 
     def test_exclude_skips_models_and_last_key_is_recorded(self):
         ans, note = self.rc.ask(contents(), exclude={"gemini_4_carbon"})
         self.assertIn("Argon", note)
         self.assertEqual(self.rc.last_key, "gemini_4_argon")
+
+
+class TestCapacityAndAvailability(Base):
+    def test_paid_only_gemini_models_are_hidden_without_the_flag(self):
+        old = os.environ.pop("RYN_CODE_GEMINI_PAID", None)
+        try:
+            rc = ryn_code.RynCode(self.bot, storage_path=os.path.join(self.tmp, "free.json"))
+            keys = [m["key"] for m in rc.status()["models"]]
+            self.assertNotIn("gemini_4_carbon", keys)
+            self.assertNotIn("gemini_4_argon", keys)
+            self.assertNotIn("gemini_4_neon", keys)
+            self.assertEqual(keys[0], "gemini_4_hydrogen")        # أول نموذج مجاني متاح
+            ans, note = rc.ask(contents())
+            self.assertIn("Hydrogen", note)
+            self.assertEqual(self.bot.calls, ["gemini-4-hydrogen"])  # ما ضيّع طلبات على المدفوعين
+        finally:
+            if old is not None:
+                os.environ["RYN_CODE_GEMINI_PAID"] = old
+
+    def test_hydrogen_is_tier_one_and_flagged_paid_models_come_first(self):
+        self.assertEqual(ryn_code.tier_of("gemini_4_hydrogen"), 1)
+        order = [m["key"] for m in self.rc.status()["models"]][:4]
+        self.assertEqual(order, ["gemini_4_carbon", "gemini_4_argon", "gemini_4_neon", "gemini_4_hydrogen"])
+
+    def test_large_input_skips_models_that_would_truncate_it(self):
+        full = FakeBot(groq=True, openrouter=False)
+        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "cap.json"))
+        small = rc.usable_chain(need_chars=10_000)
+        big = rc.usable_chain(need_chars=60_000)
+        self.assertIn("gptoss_120b", [c[0] for c in small])
+        self.assertNotIn("gptoss_120b", [c[0] for c in big])      # Groq: سقف 24000 حرف بالتطبيق
+        self.assertTrue(all(c[3] == "gemini" for c in big))
+
+    def test_ask_never_sends_an_oversized_prompt_to_groq(self):
+        full = FakeBot(gemini=False, groq=True)
+        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "cap2.json"))
+        with self.assertRaises(FakeErr) as cm:
+            rc.ask(contents("x" * 40_000))
+        self.assertEqual(cm.exception.code, 413)
+        self.assertIn("كبير", str(cm.exception))
+        self.assertEqual(full.calls, [])
+
+    def test_capacity_env_override(self):
+        full = FakeBot(gemini=False, groq=True)
+        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "cap3.json"))
+        os.environ["RYN_CODE_CAPACITY_GPTOSS_120B"] = "90000"
+        try:
+            ans, note = rc.ask(contents("x" * 40_000))
+            self.assertIn("GPT-OSS 120B", note)
+        finally:
+            os.environ.pop("RYN_CODE_CAPACITY_GPTOSS_120B", None)
+
+    def test_token_budget_blocks_groq_after_200k_tokens(self):
+        full = FakeBot(gemini=False, groq=True)
+        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "tpd.json"))
+        rc._m("gptoss_120b")["tokens"] = 200_001
+        self.assertEqual({m["key"]: m["state"] for m in rc.status()["models"]}["gptoss_120b"], "limit")
+        self.assertGreaterEqual({m["key"]: m for m in rc.status()["models"]}["gptoss_120b"]["pct"], 100)
 
 
 class TestClassify(unittest.TestCase):

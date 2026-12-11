@@ -265,6 +265,15 @@ class TestCompileEdits(unittest.TestCase):
         self.assertIn("not closed", issues[0])
         self.assertEqual(R.compile_edits("لا تعديلات هون", self.CTX), ("لا تعديلات هون", [], 0))
 
+    def test_newest_copy_of_the_file_wins(self):
+        v1 = "```js\n// v1\nfunction f() {\n  return 1;\n}\n```"
+        v2 = "```js\n// v2\nfunction f() {\n  return 1;\n}\nfunction g() {}\n```"
+        ans = '<ryn_edit file="a.js" commit="c"><replace function="f">function f() { return 9; }</replace></ryn_edit>'
+        out, issues, n = R.compile_edits(ans, "a.js\n" + v1 + "\nثم عدّلتو\n" + v2)
+        self.assertEqual((issues, n), ([], 1))
+        self.assertIn("// v2", out)
+        self.assertNotIn("// v1", out)
+
     def test_two_files_in_one_answer(self):
         ctx = "صحح\n// a.js\n```js\nfunction fa() { return 1; }\n```\n// b.py\n```python\ndef fb():\n    return 1\n```"
         ans = ('<ryn_edit file="a.js" commit="c"><replace function="fa">function fa() { return 2; }</replace></ryn_edit>\n'
