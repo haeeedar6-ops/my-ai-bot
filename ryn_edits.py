@@ -477,6 +477,7 @@ def pick_original(spec: EditSpec, ctx: str, lang: str) -> str:
     cands = []
     for m in _FENCE.finditer(ctx):
         cands.append((m.group(1), ctx[max(0, m.start() - 200):m.start()]))
+    cands.reverse()          # الأحدث أول: عند التعادل بنفضّل آخر نسخة من الملف بالمحادثة
     cands.append((ctx, ""))
     best, best_score = None, 0.0
     for code, before in cands:
@@ -492,7 +493,7 @@ def pick_original(spec: EditSpec, ctx: str, lang: str) -> str:
                 pass
         if score and (base in before or base in code[:200]):
             score += 0.5
-        if score > best_score or (score == best_score and score and best is not None and len(code) < len(best)):
+        if score > best_score:
             best, best_score = code, score
     if best is None:
         # ما انحلّ ولا هدف: لو الملف موجود بالمحادثة بنرجّع أفضل مرشّح عشان رسالة الخطأ تعدّد الموجود فعلاً

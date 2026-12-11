@@ -35,10 +35,10 @@ from ryn_edits import compile_edits
 
 log = logging.getLogger("ryn.engineer")
 
-ENGINE_VERSION = "10"          # بيظهر بالفوتر: بيفيد تعرف أي نسخة من المحرّك شغّالة عندك
+ENGINE_VERSION = "13"          # بيظهر بالفوتر: بيفيد تعرف أي نسخة من المحرّك شغّالة عندك
 MAX_CONTINUATIONS = 3
 MAX_REPAIR_ROUNDS = 2
-SCAN_LIMIT = 200_000          # أقصى حجم كود بنفحصو من المستخدم (حرف)
+SCAN_LIMIT = 1_500_000        # أقصى حجم كود بنفحصو (حرف). القياس: 520 ألف حرف بايثون = 1.3 ثانية، فالحد ما بيأثر بالسرعة
 
 # ---------------------------------------------------------------------------
 # البروتوكولات (بتروح للنموذج بالإنجليزي لأنو أدق، والجواب بلغة المستخدم)
@@ -52,7 +52,7 @@ BASE = """You are Ryn code, a senior software engineer. Work like a careful prof
 6. Before you answer, trace your code against the main example and one edge case, and check that every name is defined and every import is present. Also check: no variable shadows an outer one you still need (a destructured default like `model = 'x'` hides a module-level `model`); every function matches how its callers (visible in the files you were given) actually call it (argument count and object shape); never mutate the caller's input (use [...arr].sort(), not arr.sort()). Fix what you find silently.
 7. In your closing notes mention only file names, commands and environment variables that really appear in your code or in the files you were given; never invent them. Format: 1-2 lines of intro, then fenced code blocks with the language tag (one block per file; put the file path in the first line as a comment), then short notes: how to run, assumptions, limits. Answer in the user's language (for Arabic users: clear simple Arabic), keep identifiers in English.
 8. Do not write malware or code meant to attack systems the user does not own.
-9. You only see what the user pasted. Never claim that a file, module or function does not exist in their project just because it was not shown to you; say what you cannot verify. Never fake a missing module with stubs, no-op functions, made-up status values or hardcoded fallback secrets (for example `process.env.JWT_SECRET || 'default'`). Instead say exactly what is missing and offer real options: restore the original file, or write a real and secure implementation."""
+9. You only see what the user pasted. Never claim that a file, module or function does not exist in their project just because it was not shown to you; say what you cannot verify. Never fake a missing module with stubs, no-op functions, made-up status values or hardcoded fallback secrets (for example `process.env.JWT_SECRET || 'default'`). Instead say exactly what is missing and offer real options: restore the original file, or write a real and secure implementation. If you ask the user for files, ask briefly and do NOT also write code that guesses their contents."""
 
 FIX = """
 DEBUGGING PROTOCOL:
@@ -142,13 +142,41 @@ def context_text(contents) -> str:
     return ""
 
 
-def classify_task(text: str, ctx: str = "") -> Dict[str, Any]:
+def all_context(contents, limit: int = 400000) -> str:
+    """نص كل المحادثة بالترتيب (الأقدم أول): الملف ممكن يكون انبعت برسالة قبل الأخيرة."""
+    parts: List[str] = []
+    try:
+        for c in contents:
+            parts.append("\n".join(getattr(p, "text", "") or "" for p in c.parts))
+    except Exception:  # noqa: BLE001
+        return ""
+    out = "\n\n".join(parts)
+    return out[-limit:]
+
+
+def history_code_source(contents) -> str:
+    """آخر رسالة مستخدم فيها كود (مسوّر) بالسجل: بنبني منها أدلّة الفحص لما رسالة الطلب بدون كود."""
+    try:
+        for c in reversed(list(contents)):
+            if getattr(c, "role", "") == "user":
+                t = "\n".join(getattr(p, "text", "") or "" for p in c.parts)
+                if extract_blocks(t):
+                    return t
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def classify_task(text: str, ctx: str = "", hist_code: bool = False) -> Dict[str, Any]:
     """kind: chat | write | fix | security | review | explain ، large: مشروع/كود طويل.
     الكلمات المفتاحية من نص المستخدم بس (مو من السياق، لأنو ممكن يحمل نص المهارات)، بس وجود كود بيتشاف بالسياق كمان."""
     text = text or ""
     blocks = extract_blocks(text, guess=True) or extract_blocks(ctx or "")
     has_code = bool(blocks)
     codey = has_code or bool(_CODEY_RE.search(text))
+    if not codey and hist_code:   # الكود انبعت برسالة قبل: بنعتبرو كودي بس لو الطلب فعلاً عن كود (تصحيح/فحص/مراجعة/شرح)
+        codey = bool(_SEC_RE.search(text) or _FIX_RE.search(text) or _REVIEW_RE.search(text) or _EXPLAIN_RE.search(text))
+        has_code = codey
     if not codey:
         return {"kind": "chat", "large": False, "has_code": False}
     large = bool(_LARGE_RE.search(text))
@@ -221,7 +249,8 @@ def _looks_fragment_python(code: str) -> bool:
     return diffish > 0.4 * len(lines)
 
 
-_JSX_RE = re.compile(r"return\s*\(?\s*<[A-Za-z>]|=>\s*\(?\s*<[A-Za-z>]|<[A-Z][A-Za-z0-9]*[\s/>]")
+_JSX_RE = re.compile(r"return\s*\(?\s*<[A-Za-z>]|=>\s*\(?\s*<[A-Za-z>]|(?<![\w$])<[A-Z][A-Za-z0-9.]*[\s/>]")
+_JS_COMMENTS = re.compile(r"/\*.*?\*/|(?<![:\\'\"`])//[^\n]*", re.S)
 
 
 def _first_err_line(stderr: str) -> str:
@@ -255,7 +284,7 @@ def check_syntax(lang: str, code: str) -> Tuple[str, str]:
             except ValueError as e:
                 return "error", "JSON: " + str(e)[:120]
         if lang == "js":
-            if _JSX_RE.search(code):
+            if _JSX_RE.search(_JS_COMMENTS.sub("", code)):
                 return "skipped", "JSX"
             node = shutil.which("node")
             if not node:
@@ -414,7 +443,9 @@ def false_unused_claims(ans: str, ctx: str) -> List[str]:
             continue
         for name in _BACKTICK.findall(sent):
             name = name.strip()
-            if re.match(r"^[A-Za-z_$][\w$]*$", name) and len(re.findall(r"(?<![\w$.])%s(?![\w$])" % re.escape(name), ctx or "")) >= 3 and name not in out:
+            pools = [b.code for b in extract_blocks(ctx or "")] or [ctx or ""]
+            uses = max(len(re.findall(r"(?<![\w$.])%s(?![\w$])" % re.escape(name), p)) for p in pools)
+            if re.match(r"^[A-Za-z_$][\w$]*$", name) and uses >= 3 and name not in out:
                 out.append(name)
     return out[:3]
 
@@ -547,11 +578,14 @@ _STUB_STR = re.compile(r"""['"`][^'"`\n]*\b(?:stub|placeholder|mock|dummy|fake|n
 _ELLIPSIS_LINE = re.compile(r"^\s*(?:(?://|#)\s*)?(?:\.{3}|…)\s*$|^\s*/\*\s*(?:\.{3}|…)\s*\*/\s*$")
 
 
+_NEGATIVE_EXAMPLE = re.compile(r"\b(?:bad|wrong|don'?t|do not|never|avoid|anti-?pattern|incorrect|not like this)\b|سيء|سيئ|غلط|لا تفعل|تجنب|ممنوع", re.I)
+
+
 def find_placeholders(code: str, lang: str = "", user_text: str = "") -> List[Tuple[int, str]]:
     """أسطر بتدل إنو الكود مختصر ("باقي الكود يبقى كما هو"). بنتجاهل الأسطر الموجودة أصلاً بكود المستخدم."""
     out: List[Tuple[int, str]] = []
     for i, ln in enumerate((code or "").splitlines(), 1):
-        if not ln.strip() or (user_text and ln.strip() in user_text):
+        if not ln.strip() or (user_text and ln.strip() in user_text) or _NEGATIVE_EXAMPLE.search(ln):
             continue
         if (_ABBREV.search(ln) or _STUB.search(ln) or (lang in ("js", "python", "ts") and _STUB_STR.search(ln))
                 or (_ELLIPSIS_LINE.match(ln) and not (lang == "python" and ln.strip() in ("...", "…")))):
@@ -578,9 +612,9 @@ def contract_of(text: str) -> Tuple[set, set]:
     return routes, funcs
 
 
-def js_contract_issues(user_text: str, js_codes: List[str]) -> List[str]:
+def js_contract_issues(user_text: str, js_codes: List[str], intent_text: Optional[str] = None) -> List[str]:
     """إذا الجواب ملف كامل (فيه 60%+ من مسارات/دوال الأصل) بس ناقصو شي: غالباً اختصر أو شال ميزة."""
-    if not js_codes or _wants_removal(user_text):
+    if not js_codes or _wants_removal(user_text if intent_text is None else intent_text):
         return []
     or_r, or_f = contract_of(user_text)
     total = len(or_r) + len(or_f)
@@ -839,6 +873,26 @@ def js_logic_issues(code: str, ctx: str = "") -> List[str]:
         return []
 
 
+def _local_key(path: str) -> str:
+    key = re.sub(r"^(?:\.{1,2}/)+", "", path).strip("/")
+    return re.sub(r"\.(?:js|mjs|cjs|ts)$", "", key)
+
+
+def invented_local_modules(codes: List[str], ctx: str, ans: str = "") -> List[str]:
+    """require('./x') بكود الجواب لملف ما إلو أثر بالمحادثة وما انخلق بالجواب (غالباً مخترع)."""
+    created = [_local_key(p) for p, _c, _ok in parse_creates(ans)] if ans else []
+    out: List[str] = []
+    for code in codes:
+        for m in _LOCAL_IMPORT.finditer(code or ""):
+            key = _local_key(m.group(1))
+            if not key or key in out or key in (ctx or ""):
+                continue
+            if any(c == key or c.endswith("/" + key) or key.endswith("/" + c) for c in created):
+                continue
+            out.append(key)
+    return out[:3]
+
+
 _BACKTICK = re.compile(r"`([^`\n]{2,80})`")
 _ENV_TOKEN = re.compile(r"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$")
 _PATH_TOKEN = re.compile(r"^[\w.\-/]+\.(?:js|mjs|cjs|ts|tsx|jsx|py|json|html|css|md|ya?ml|sh|env)$", re.I)
@@ -901,7 +955,7 @@ def original_for(p: Patch, user_text: str) -> Tuple[Optional[str], bool]:
     if not p.pairs:
         return None, False
     first = _norm(p.pairs[0][0])
-    for b in extract_blocks(user_text or ""):
+    for b in reversed(extract_blocks(user_text or "")):   # الأحدث أول
         if first and first in _norm(b.code):
             return _norm(b.code), False
     if first and first in _norm(user_text):
@@ -1000,6 +1054,7 @@ class Report:
     patches: int = 0
     patches_verified: int = 0
     compiled: int = 0
+    partial_scan: int = 0      # لو الكود أكبر من SCAN_LIMIT: كم حرف انفحص فعلاً
 
 
 def _defines(code: str) -> set:
@@ -1009,7 +1064,8 @@ def _defines(code: str) -> set:
         return set()
 
 
-def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str = "", compiled: int = 0) -> Report:
+def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str = "", compiled: int = 0,
+            intent_text: Optional[str] = None) -> Report:
     rep = Report()
     rep.compiled = compiled
     raw = extract_blocks(ans)
@@ -1048,11 +1104,15 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
             rep.issues += [i for i in p_issues if i not in rep.issues]
             rep.new_deps += [d for d in p_deps if d not in rep.new_deps]
     if kind in ("fix", "security"):
-        rep.issues += js_contract_issues(user_text, [b.code for b in blocks if b.lang == "js"])
+        rep.issues += js_contract_issues(user_text, [b.code for b in blocks if b.lang == "js"], intent_text)
     if editing:
         for b in blocks:
             if b.lang == "js":
                 rep.issues += [i for i in js_logic_issues(b.code, user_text) if i not in rep.issues]
+        repl_texts = [r for p in parse_patches(ans) for _s, r in p.pairs]
+        for key in invented_local_modules([b.code for b in blocks if b.lang in ("js", "ts")] + repl_texts, user_text, ans):
+            rep.issues.append("claims: your code requires `%s`, but no such file appears in the conversation and you did not create it "
+                              "(possibly invented); use a module that really exists or create it with <github_create>" % key)
         for name in false_unused_claims(ans, user_text):
             rep.issues.append("claims: your notes say `%s` is unused, but it is used several times in the code you were given; "
                               "correct or remove that claim" % name)
@@ -1062,6 +1122,8 @@ def analyze(ans: str, kind: str, orig_py: Optional[str] = None, user_text: str =
     # نطاق الفحص الأمني: بالكتابة كل الكتل، وبالتصحيح/الفحص الكتلة الأخيرة بس (لأنو الشرح فيه "قبل" فيه ثغرات)
     scope = blocks if kind == "write" else blocks[-1:]
     for b in scope:
+        if len(b.code) > SCAN_LIMIT:
+            rep.partial_scan = SCAN_LIMIT
         if b.lang not in ("python", "js") and not _SECRET_LITERALS.search(b.code):
             continue
         rep.scanned = True
@@ -1162,12 +1224,15 @@ def footer(rep: Report, kind: str) -> str:
             lines.append("⛔ باقي: " + "؛ ".join("%s (سطر %d)" % (f.rule, f.line) for f in rep.high[:3]))
         else:
             lines.append("✅ ما لقيت أنماط ثغرات واضحة بالفحص الآلي" + (" (%d ملاحظة متوسطة)" % rep.medium if rep.medium else ""))
+    if rep.partial_scan:
+        lines.append("ℹ️ الملف كبير: فحصت أول %s حرف بس، والباقي ما انفحص." % format(rep.partial_scan, ","))
     if rep.new_deps:
         lines.append("ℹ️ تبعيات جديدة لازم تثبّتها: " + "، ".join(rep.new_deps))
     if rep.dismissed:
         lines.append("ℹ️ الفحص الآلي لقى ملاحظة والنموذج اعتبرها إنذار كاذب: " + rep.dismissed[0][:120])
-    if rep.unchecked:
-        lines.append("ℹ️ ما فحصت صيغة: " + "، ".join(rep.unchecked[:4]))
+    unchecked = [u for u in rep.unchecked if u not in rep.checked]
+    if unchecked:
+        lines.append("ℹ️ ما فحصت صيغة: " + "، ".join(unchecked[:4]))
     lines.append("ℹ️ ما شغّلت الكود؛ الفحص صيغة وأنماط أمان شائعة بس، فجرّبو قبل الاستخدام.")
     return "\n".join(lines)
 
@@ -1179,6 +1244,22 @@ def _fmt_secs(sec: int) -> str:
     sec = max(0, int(sec))
     h, m = sec // 3600, (sec % 3600) // 60
     return ("%d ساعة و%d دقيقة" % (h, m)) if h else ("%d دقيقة" % max(m, 1))
+
+
+def too_big_message(rc, need_chars: int) -> str:
+    try:
+        caps = sorted({m.get("capacity_chars", 0) for m in rc.status().get("models", []) if m.get("state") == "ok"}, reverse=True)
+    except Exception:  # noqa: BLE001
+        caps = []
+    lines = ["📏 **الملف أو المحادثة أكبر من اللي بتتحمّلو النماذج المتاحة هلق**", "",
+             "حجم الطلب حوالي %s حرف (مع التعليمات)." % format(need_chars, ",")]
+    if caps:
+        lines.append("أكبر نموذج متاح هلق بيتحمّل حوالي %s حرف." % format(caps[0], ","))
+    lines += ["ما بحب أبعتو مقطوع من النص لأنو الجواب رح يكون غلط بدون ما تعرف.", "", "شو بتقدر تعمل:",
+              "- ابعت بس الملف أو الدالة المعنية بدل المشروع كامل.",
+              "- أو ابدأ محادثة جديدة (السجل القديم بيزيد الحجم).",
+              "- أو ضيف مفتاح Gemini (طبقتو المجانية بتشمل Gemini 4 Hydrogen بنافذة 1M توكن)."]
+    return "\n".join(lines)
 
 
 def no_strong_model_message(rc, max_tier: int) -> str:
@@ -1213,8 +1294,9 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
 
     if os.environ.get("RYN_CODE_ENGINEER", "1") == "0":
         return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
-    ctx = context_text(contents) or text   # نص الرسالة كما وصل للنموذج (فيو ملفات GitHub إذا انحقنت)
-    task = classify_task(text, ctx)
+    ctx_last = context_text(contents) or text   # نص آخر رسالة كما وصل للنموذج (فيو ملفات GitHub إذا انحقنت)
+    ctx = all_context(contents) or ctx_last     # كل المحادثة: الملف ممكن يكون بأي رسالة قديمة
+    task = classify_task(text, ctx_last, hist_code=bool(history_code_source(contents)))
     kind, large = task["kind"], task["large"]
     if kind == "chat":
         return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
@@ -1237,18 +1319,23 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
         max_tier = int(os.environ.get("RYN_CODE_MAX_TIER_CRITICAL", "2")) if critical else 3
     except ValueError:
         max_tier = 2
-    if critical and max_tier < 3:
-        try:   # بنتأكد في نموذج قوي متاح قبل ما نبدأ
-            strong = rc.usable_chain(text_only, max_tier=max_tier)
-            anyone = rc.usable_chain(text_only, max_tier=3)
-        except AttributeError:
-            strong = anyone = [1]
-        if not strong and anyone:
+    need = len(ctx) + 8000   # حجم الطلب التقريبي مع التعليمات
+    if critical:
+        try:   # بنتأكد في نموذج (قوي) متاح وبيتحمّل الحجم قبل ما نبدأ
+            fits_strong = rc.usable_chain(text_only, max_tier=max_tier, need_chars=need)
+            fits_any = rc.usable_chain(text_only, max_tier=3, need_chars=need)
+            alive_any = rc.usable_chain(text_only, max_tier=3)
+        except (AttributeError, TypeError):
+            fits_strong = fits_any = alive_any = [1]
+        if not fits_any and alive_any:
+            return too_big_message(rc, need), "Ryn code · الإدخال كبير"
+        if max_tier < 3 and not fits_strong and fits_any:
             return no_strong_model_message(rc, max_tier), "Ryn code · ما في نموذج قوي متاح"
 
     hints, orig_py = ("", None)
     if kind in ("fix", "security", "review", "explain"):
-        hints, orig_py = build_hints(text if extract_blocks(text, guess=True) else ctx)
+        hints, orig_py = build_hints(text if extract_blocks(text, guess=True) else
+                                     (ctx_last if extract_blocks(ctx_last) else (history_code_source(contents) or ctx_last)))
     extra = playbook(kind, large, hints, edit=bool(task.get("has_code")) or "```" in ctx)
 
     T = b.types
@@ -1278,7 +1365,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
         """بيشيل علامة الإكمال، بيبني الباتشات من <ryn_edit>، وبيحلّل الجواب."""
         a = _CONT_MARK.sub("", a)
         a, e_issues, n_ok = compile_edits(a, ctx)
-        r = analyze(a, kind, orig_py, ctx, compiled=n_ok)
+        r = analyze(a, kind, orig_py, ctx, compiled=n_ok, intent_text=ctx_last)
         r.issues = e_issues + [i for i in r.issues if i not in e_issues]
         return a, r
 

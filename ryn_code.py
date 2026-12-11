@@ -29,6 +29,7 @@ CANDIDATES: Tuple[Tuple[str, str, str, str, str, int, str], ...] = (
     ("gemini_4_carbon", "Gemini 4 Carbon", "Google Gemini", "gemini", "gemini-4-carbon", 100, ""),
     ("gemini_4_argon", "Gemini 4 Argon", "Google Gemini", "gemini", "gemini-4-argon", 100, ""),
     ("gemini_4_neon", "Gemini 4 Neon", "Google Gemini", "gemini", "gemini-4-neon", 100, ""),
+    ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "Google Gemini", "gemini", "gemini-4-hydrogen", 100, ""),
     ("gptoss_120b", "GPT-OSS 120B", "Groq", "groq", "openai/gpt-oss-120b", 100, ""),
     ("nemotron_ultra_550b_or", "Nemotron 3 Ultra 550B", "OpenRouter", "or",
      "nvidia/nemotron-3-ultra-550b-a55b:free", 50, "openrouter"),
@@ -40,7 +41,6 @@ CANDIDATES: Tuple[Tuple[str, str, str, str, str, int, str], ...] = (
     ("codestral", "Codestral", "Mistral Code", "codestral", "", 100, ""),
     ("cf_gptoss_120b", "GPT-OSS 120B", "Cloudflare", "freeapi:cf", "@cf/openai/gpt-oss-120b", 60, "cloudflare"),
     ("sn_gptoss_120b", "GPT-OSS 120B", "SambaNova", "freeapi:sambanova", "gpt-oss-120b", 60, ""),
-    ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "Google Gemini", "gemini", "gemini-4-hydrogen", 100, ""),
     ("gemini_38_flash", "Gemini 3.8 Flash", "Google Gemini", "gemini", "gemini-3.8-flash", 100, ""),
     ("deepseek_v41_flash", "DeepSeek V4.1 Flash", "NVIDIA NIM", "freeapi:nvidia",
      "deepseek-ai/deepseek-v4.1-flash", 100, ""),
@@ -71,7 +71,7 @@ TIERS = {
     "gemini_4_carbon": 1, "gemini_4_argon": 1, "gemini_4_neon": 1, "gptoss_120b": 1, "nemotron_ultra_550b_or": 1,
     "nemotron_ultra_550b_nv": 1, "sn_deepseek_v31": 1, "mistral_large": 1, "cohere_command_a_plus": 1,
     "cf_gptoss_120b": 1, "sn_gptoss_120b": 1, "nemotron_ultra_253b": 1,
-    "codestral": 2, "gemini_4_hydrogen": 2, "gemini_38_flash": 2, "deepseek_v41_flash": 2, "qwen_38_27b_groq": 2,
+    "gemini_4_hydrogen": 1, "codestral": 2, "gemini_38_flash": 2, "deepseek_v41_flash": 2, "qwen_38_27b_groq": 2,
     "mistral_medium": 2, "nemotron_super_120b": 2, "sn_llama33_70b": 2, "cf_llama33_70b": 2, "cohere_command_a": 2,
     "qwen_38_27b_or": 2,
 }
@@ -80,6 +80,19 @@ TIERS = {
 def tier_of(key: str) -> int:
     return TIERS.get(key, 3)
 
+
+# نماذج Gemini 4 Carbon/Argon/Neon مو متاحة بالطبقة المجانية (حسب توثيق Google، كانون الأول 2026): مدفوعة فقط.
+# مخفية افتراضياً لتوفير الطلبات، وبتنفعّل لو مفتاحك مدفوع: RYN_CODE_GEMINI_PAID=1
+PAID_ONLY = {"gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"}
+
+# أقصى حجم إدخال (بالحروف) بيتحمّلو كل نموذج هون. Gemini: نافذة 1,048,576 توكن (حسب Google). Groq: سقف التطبيق نفسو
+# (max_chars بـ bot.py). الباقي افتراضي متحفّظ لأنو ما تحققت منو؛ عدّلو بـ RYN_CODE_CAPACITY_<KEY>.
+DEFAULT_CAPACITY_CHARS = 100_000
+GEMINI_CAPACITY_CHARS = 2_000_000
+BASE_SYSTEM_CHARS = 4_000
+
+# سقف التوكنات اليومي (TPD) المعروف: Groq GPT-OSS 120B و SambaNova (200K لكل نموذج) حسب قائمة awesome-free-llm-apis.
+TOKEN_LIMITS = {"gptoss_120b": 200_000, "sn_deepseek_v31": 200_000, "sn_gptoss_120b": 200_000, "sn_llama33_70b": 200_000}
 
 # حدود المجموعات المشتركة (تقديرية، بتتعدّل بـ RYN_CODE_LIMIT_POOL_<NAME>)
 POOL_LIMITS = {"openrouter": 50, "cloudflare": 60}
@@ -200,6 +213,8 @@ class RynCode:
             if kind == "gemini":
                 if getattr(b, "client", None) is None:
                     return False
+                if c[0] in PAID_ONLY and os.environ.get("RYN_CODE_GEMINI_PAID", "0") != "1":
+                    return False
                 try:
                     live = set(b.discover_gemini_models() or [])
                 except Exception:
@@ -224,6 +239,26 @@ class RynCode:
             return False
         return False
 
+    def capacity_of(self, c) -> int:
+        """أقصى حجم إدخال (حروف) بنرسلو لهالنموذج بدون ما ينقطع أو يترفض."""
+        raw = os.environ.get("RYN_CODE_CAPACITY_" + c[0].upper())
+        if raw:
+            try:
+                return max(1000, int(raw))
+            except ValueError:
+                pass
+        if c[3] == "gemini":
+            return GEMINI_CAPACITY_CHARS
+        if c[3] == "groq":
+            return int(getattr(self.b, "GROQ_BACKEND", {}).get("max_chars") or 24000)
+        return DEFAULT_CAPACITY_CHARS
+
+    def token_limit_of(self, c) -> int:
+        try:
+            return int(os.environ.get("RYN_CODE_TPD_" + c[0].upper(), TOKEN_LIMITS.get(c[0], 0)))
+        except ValueError:
+            return TOKEN_LIMITS.get(c[0], 0)
+
     def _blocked(self, c, now: float) -> str:
         """سبب الحظر الحالي ('' إذا ما في)."""
         m = self._m(c[0])
@@ -233,6 +268,9 @@ class RynCode:
         if u.get("until", 0) > now:
             return u.get("reason") or "limit"
         if u.get("used", 0) >= self.limit_of(c):
+            return "limit"
+        tl = self.token_limit_of(c)
+        if tl and u.get("tokens", 0) >= tl:
             return "limit"
         return ""
 
@@ -246,12 +284,13 @@ class RynCode:
                 out.append(c)
         return out
 
-    def usable_chain(self, text_only: bool = True, max_tier: int = 3, exclude=()) -> List[tuple]:
+    def usable_chain(self, text_only: bool = True, max_tier: int = 3, exclude=(), need_chars: int = 0) -> List[tuple]:
         with self._lock:
             self._roll_day()
             now = self._clock()
             return [c for c in self.chain(text_only)
-                    if tier_of(c[0]) <= max_tier and c[0] not in exclude and not self._blocked(c, now)]
+                    if tier_of(c[0]) <= max_tier and c[0] not in exclude and not self._blocked(c, now)
+                    and (not need_chars or self.capacity_of(c) >= need_chars)]
 
     # ---------- الاستدعاء ----------
     def _call_gemini(self, model: str, contents, deep: bool, system_extra: str = "") -> str:
@@ -359,7 +398,12 @@ class RynCode:
         except Exception:
             pass
         tried: List[str] = []
-        for c in self.usable_chain(text_only, max_tier, exclude):
+        need_chars = prompt_len + len(system_extra) + BASE_SYSTEM_CHARS
+        fits = self.usable_chain(text_only, max_tier, exclude, need_chars)
+        if not fits and self.usable_chain(text_only, max_tier, exclude):
+            biggest = max(self.capacity_of(c) for c in self.usable_chain(text_only, max_tier, exclude))
+            raise self.b.ProviderError(413, "Ryn code ← الإدخال كبير (%d حرف)؛ أكبر نموذج متاح بيتحمّل %d حرف" % (need_chars, biggest))
+        for c in fits:
             if self._clock() - started > budget:
                 break
             with self._lock:   # ممكن يكون انحظر من فشل قبل شوي (مفتاح مرفوض أو حد مشترك)
@@ -378,7 +422,7 @@ class RynCode:
                 log.warning("Ryn code: %s فشل [%s]: %s", c[1], reason, str(e)[:160])
                 continue
             if ans and str(ans).strip():
-                self._mark_success(c, (prompt_len + len(ans)) // 3)
+                self._mark_success(c, (prompt_len + len(system_extra) + BASE_SYSTEM_CHARS + len(ans)) // 3)
                 self.last_key = c[0]
                 note = "Ryn code · " + c[1]
                 if tried:
@@ -416,7 +460,9 @@ class RynCode:
                     "state": state, "state_label": STATE_LABELS.get(state, state),
                     "used": used, "limit": lim, "tokens": int(u.get("tokens", 0)),
                     "shared": POOL_LABELS.get(self._pool(c), ""),
-                    "pct": min(100.0, round(used * 100.0 / lim, 1)),
+                    "pct": min(100.0, round(max(used * 100.0 / lim,
+                                                (int(u.get("tokens", 0)) * 100.0 / self.token_limit_of(c)) if self.token_limit_of(c) else 0), 1)),
+                    "capacity_chars": self.capacity_of(c),
                     "resets_in": resets,
                 })
             last = self._cands.get(self._state.get("last", ""))

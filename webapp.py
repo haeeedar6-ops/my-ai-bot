@@ -5371,16 +5371,16 @@ def register(app, b):
         return jsonify(ok=True)
 
     # ---------- الدردشة (بشكل مهمة + polling حتى ما ينقطع الطلب الطويل) ----------
-    def clean_history(raw):
+    def clean_history(raw, per_msg=150000, budget=450000):
         out = []
         for m in (raw if isinstance(raw, list) else [])[-20:]:
             if not isinstance(m, dict):
                 continue
             role = "model" if m.get("role") == "model" else "user"
-            text = str(m.get("text", ""))[:150000]
+            text = str(m.get("text", ""))[:per_msg]
             if text.strip():
                 out.append((role, text))
-        while len(out) > 1 and sum(len(t) for _, t in out) > 450000:   # ميزانية السياق: بنشيل الأقدم
+        while len(out) > 1 and sum(len(t) for _, t in out) > budget:   # ميزانية السياق: بنشيل الأقدم
             out.pop(0)
         while out and out[0][0] != "user":
             out.pop(0)
@@ -5699,7 +5699,7 @@ def register(app, b):
                 return jsonify(error="في عدة طلبات شغّالة بالخلفية، استنى لحظة"), 429
             job_id = uuid.uuid4().hex
             jobs[job_id] = {"status": "running", "ts": now, "uid": cur_u, "prompt": text[:160], "conversation_id": conv_id}
-        threading.Thread(target=run_job, args=(job_id, text[:400000], clean_history(data.get("history")), mem_prompt, emo_on, cur_u, False, conv_id, idem_key),
+        threading.Thread(target=run_job, args=(job_id, text[:400000], clean_history(data.get("history"), *((400000, 600000) if wm()["code"] else (150000, 450000))), mem_prompt, emo_on, cur_u, False, conv_id, idem_key),
                          daemon=True).start()
         return jsonify(job=job_id, conversation_id=conv_id, message_id=(user_msg_rec.get("message_id") if user_msg_rec else ""))
 
