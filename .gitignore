@@ -1,0 +1,4 @@
+
+models/*.gguf
+llama/*
+!llama/README.txt
