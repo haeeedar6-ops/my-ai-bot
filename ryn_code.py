@@ -17,6 +17,8 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+import local_models
+
 log = logging.getLogger("ryn.code")
 
 # ترتيب السلسلة = الأقوى أولاً. (المفتاح، الاسم، المزوّد، النوع، المرجع، الحد اليومي التقديري، المجموعة المشتركة)
@@ -26,64 +28,36 @@ log = logging.getLogger("ryn.code")
 # المزودين الجدد (SambaNova وCloudflare وCohere) مأخودين من قائمة awesome-free-llm-apis (تحقق 18 تشرين الأول 2026).
 # الترتيب مبني على حجم النموذج وتخصصه، مو على اختبار أداء. بدّلو من هون إذا بتحب.
 CANDIDATES: Tuple[Tuple[str, str, str, str, str, int, str], ...] = (
-    ("gemini_4_carbon", "Gemini 4 Carbon", "Google Gemini", "gemini", "gemini-4-carbon", 100, ""),
-    ("gemini_4_argon", "Gemini 4 Argon", "Google Gemini", "gemini", "gemini-4-argon", 100, ""),
-    ("gemini_4_neon", "Gemini 4 Neon", "Google Gemini", "gemini", "gemini-4-neon", 100, ""),
+    # محلية (بدون إنترنت). المرجع = معرّف الملف بمجلد models
+    ("local_qwen", "Qwen2.5 Coder 1.5B", "محلي", "local", "qwen", 100000, ""),
+    ("local_deepseek", "DeepSeek Coder 6.7B", "محلي", "local", "deepseek", 100000, ""),
+    ("local_smollm", "SmolLM2 1.7B", "محلي", "local", "smollm", 100000, ""),
+    # Gemini المجانية: للبحث بالإنترنت ويوتيوب، واحتياط إذا المحلي ما اشتغل
     ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "Google Gemini", "gemini", "gemini-4-hydrogen", 100, ""),
-    ("gptoss_120b", "GPT-OSS 120B", "Groq", "groq", "openai/gpt-oss-120b", 100, ""),
-    ("nemotron_ultra_550b_or", "Nemotron 3 Ultra 550B", "OpenRouter", "or",
-     "nvidia/nemotron-3-ultra-550b-a55b:free", 50, "openrouter"),
-    ("nemotron_ultra_550b_nv", "Nemotron 3 Ultra 550B", "NVIDIA NIM", "freeapi:nvidia",
-     "nvidia/nemotron-3-ultra-550b-a55b", 100, ""),
-    ("sn_deepseek_v31", "DeepSeek V3.1", "SambaNova", "freeapi:sambanova", "DeepSeek-V3.1", 60, ""),
-    ("mistral_large", "Mistral Large", "Mistral", "freeapi:mistral", "mistral-large-2512", 100, ""),
-    ("cohere_command_a_plus", "Command A+", "Cohere", "freeapi:cohere", "command-a-plus-05-2026", 30, ""),
-    ("codestral", "Codestral", "Mistral Code", "codestral", "", 100, ""),
-    ("cf_gptoss_120b", "GPT-OSS 120B", "Cloudflare", "freeapi:cf", "@cf/openai/gpt-oss-120b", 60, "cloudflare"),
-    ("sn_gptoss_120b", "GPT-OSS 120B", "SambaNova", "freeapi:sambanova", "gpt-oss-120b", 60, ""),
     ("gemini_38_flash", "Gemini 3.8 Flash", "Google Gemini", "gemini", "gemini-3.8-flash", 100, ""),
-    ("deepseek_v41_flash", "DeepSeek V4.1 Flash", "NVIDIA NIM", "freeapi:nvidia",
-     "deepseek-ai/deepseek-v4.1-flash", 100, ""),
-    ("qwen_38_27b_groq", "Qwen 3.8 27B", "Groq", "groq", "qwen/qwen3.8-27b", 100, ""),
-    ("mistral_medium", "Mistral Medium 3.5", "Mistral", "freeapi:mistral", "mistral-medium-3-5", 100, ""),
-    ("nemotron_ultra_253b", "Nemotron Ultra 253B", "NVIDIA NIM", "freeapi:nvidia",
-     "nvidia/llama-3.1-nemotron-ultra-253b-v1", 100, ""),
-    ("nemotron_super_120b", "Nemotron 3 Super 120B", "NVIDIA NIM", "freeapi:nvidia",
-     "nvidia/nemotron-3-super-120b-a12b", 100, ""),
-    ("sn_llama33_70b", "Llama 3.3 70B", "SambaNova", "freeapi:sambanova", "Meta-Llama-3.3-70B-Instruct", 60, ""),
-    ("cf_llama33_70b", "Llama 3.3 70B", "Cloudflare", "freeapi:cf",
-     "@cf/meta/llama-3.3-70b-instruct-fp8-fast", 60, "cloudflare"),
-    ("cohere_command_a", "Command A", "Cohere", "freeapi:cohere", "command-a-03-2025", 30, ""),
-    ("qwen_38_27b_or", "Qwen 3.8 27B", "OpenRouter", "or", "qwen/qwen3.8-27b:free", 50, "openrouter"),
-    ("particle_1", "Particle-1 (كود)", "OpenRouter", "or", "particle-ai/particle-1:free", 50, "openrouter"),
-    ("glm_47_flash", "GLM 4.7 Flash", "Z AI", "freeapi:zai", "glm-4.7-flash", 100, ""),
-    ("cf_glm_flash", "GLM 4.7 Flash", "Cloudflare", "freeapi:cf", "@cf/zai-org/glm-4.7-flash", 60, "cloudflare"),
-    ("gptoss_20b", "GPT-OSS 20B", "Groq", "groq", "openai/gpt-oss-20b", 100, ""),
-    ("gemma_4_31b", "Gemma 4 31B", "NVIDIA NIM", "freeapi:nvidia", "google/gemma-4-31b-it", 100, ""),
-    ("gemma_4_26b_or", "Gemma 4 26B", "OpenRouter", "or", "google/gemma-4-26b-a4b-it:free", 50, "openrouter"),
-    ("mistral_small", "Mistral Small", "Mistral", "freeapi:mistral", "mistral-small-2603", 100, ""),
-    ("or_auto_free", "OpenRouter Auto (مجاني)", "OpenRouter", "or", "openrouter/free", 50, "openrouter"),
+    ("gemini_36_flash", "Gemini 3.6 Flash", "Google Gemini", "gemini", "gemini-3.6-flash", 100, ""),
+    ("gemini_35_lite", "Gemini 3.5 Flash-Lite", "Google Gemini", "gemini", "gemini-3.5-flash-lite", 100, ""),
+    ("gemini_31_lite", "Gemini 3.1 Flash-Lite", "Google Gemini", "gemini", "gemini-3.1-flash-lite", 100, ""),
 )
 
-# مستوى جودة كل نموذج (حكم مني حسب الحجم والتخصص، مو اختبار أداء): 1 = كبير/قوي، 2 = كويس، 3 = صغير.
-# طلبات التصليح والفحص الأمني بتنحصر بالمستوى 1 و2 (RYN_CODE_MAX_TIER_CRITICAL) لأنو النماذج الصغيرة بتعطي كود مزوّر.
-TIERS = {
-    "gemini_4_carbon": 1, "gemini_4_argon": 1, "gemini_4_neon": 1, "gptoss_120b": 1, "nemotron_ultra_550b_or": 1,
-    "nemotron_ultra_550b_nv": 1, "sn_deepseek_v31": 1, "mistral_large": 1, "cohere_command_a_plus": 1,
-    "cf_gptoss_120b": 1, "sn_gptoss_120b": 1, "nemotron_ultra_253b": 1,
-    "gemini_4_hydrogen": 1, "codestral": 2, "gemini_38_flash": 2, "deepseek_v41_flash": 2, "qwen_38_27b_groq": 2,
-    "mistral_medium": 2, "nemotron_super_120b": 2, "sn_llama33_70b": 2, "cf_llama33_70b": 2, "cohere_command_a": 2,
-    "qwen_38_27b_or": 2,
-}
+TIERS = {"gemini_4_hydrogen": 1, "gemini_38_flash": 2, "gemini_36_flash": 2,
+         "local_qwen": 2, "local_deepseek": 2}
+
+LOCAL_SYSTEM = ("You are Ryn, a helpful assistant. Reply in the user's language. "
+                "For code requests give complete working code in code blocks.")
+
+
+def all_candidates() -> tuple:
+    """القائمة الثابتة + أي ملف gguf إضافي حطّو المستخدم بمجلد models."""
+    known = {c[4] for c in CANDIDATES if c[3] == "local"}
+    extra = tuple(("local_" + r, r[:40], "محلي", "local", r, 100000, "")
+                  for r in local_models.scan() if r not in known)
+    return CANDIDATES + extra
 
 
 def tier_of(key: str) -> int:
     return TIERS.get(key, 3)
 
-
-# نماذج Gemini 4 Carbon/Argon/Neon مو متاحة بالطبقة المجانية (حسب توثيق Google، كانون الأول 2026): مدفوعة فقط.
-# مخفية افتراضياً لتوفير الطلبات، وبتنفعّل لو مفتاحك مدفوع: RYN_CODE_GEMINI_PAID=1
-PAID_ONLY = {"gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"}
 
 # أقصى حجم إدخال (بالحروف) بيتحمّلو كل نموذج هون. Gemini: نافذة 1,048,576 توكن (حسب Google). Groq: سقف التطبيق نفسو
 # (max_chars بـ bot.py). الباقي افتراضي متحفّظ لأنو ما تحققت منو؛ عدّلو بـ RYN_CODE_CAPACITY_<KEY>.
@@ -148,7 +122,7 @@ class RynCode:
         self.path = storage_path or os.path.join(base, "ryn_code_state.json")
         self._lock = threading.RLock()
         self._state: Dict[str, Any] = {"day": _today(), "last": "", "last_ts": 0.0, "models": {}}
-        self._cands = {c[0]: c for c in CANDIDATES}
+        self._cands = {c[0]: c for c in all_candidates()}
         self.last_key = ""
         self._load()
 
@@ -210,10 +184,10 @@ class RynCode:
         b = self.b
         kind, ref = c[3], c[4]
         try:
+            if kind == "local":
+                return bool(local_models.server_exe()) and ref in local_models.scan()
             if kind == "gemini":
                 if getattr(b, "client", None) is None:
-                    return False
-                if c[0] in PAID_ONLY and os.environ.get("RYN_CODE_GEMINI_PAID", "0") != "1":
                     return False
                 try:
                     live = set(b.discover_gemini_models() or [])
@@ -247,6 +221,8 @@ class RynCode:
                 return max(1000, int(raw))
             except ValueError:
                 pass
+        if c[3] == "local":   # تقريباً حرفين للتوكن، مع ترك مكان للرد
+            return local_models.context_size() * 2
         if c[3] == "gemini":
             return GEMINI_CAPACITY_CHARS
         if c[3] == "groq":
@@ -277,7 +253,7 @@ class RynCode:
     def chain(self, text_only: bool = True) -> List[tuple]:
         """النماذج المتوفّر لها مفتاح بترتيب القوة. بدون نص صافي (صور/ملفات) بس Gemini."""
         out = []
-        for c in CANDIDATES:
+        for c in all_candidates():
             if not text_only and c[3] != "gemini":
                 continue
             if self.has_key(c):
@@ -333,7 +309,44 @@ class RynCode:
         be["max_tokens"] = 6000
         return be
 
+    def local_first(self) -> bool:
+        """في نموذج محلي جاهز؟ وقتها منلغي مراحل الهندسة المتعددة لأنها بطيئة كتير على جهاز ضعيف."""
+        return local_models.available()
+
+    def _call_local(self, c, contents) -> str:
+        cap = self.capacity_of(c)
+        msgs: List[Dict[str, str]] = []
+        used = 0
+        for ct in reversed(list(contents)):   # الأحدث أولاً، والقديم بينقص إذا ما بيتّسع
+            text = "".join(getattr(p, "text", "") or "" for p in ct.parts)
+            if not text:
+                continue
+            if msgs and used + len(text) > cap:
+                break
+            used += len(text)
+            msgs.append({"role": "user" if ct.role == "user" else "assistant", "content": text})
+        msgs.reverse()
+        return local_models.chat(c[4], [{"role": "system", "content": LOCAL_SYSTEM}] + msgs,
+                                 max_tokens=local_models.context_size() // 3)
+
+    def _order(self, chain: List[tuple], last_text: str) -> List[tuple]:
+        """المحلي أولاً: البرمجة Qwen ثم DeepSeek، والأسئلة العادية SmolLM2. وإذا ذكرت اسم النموذج بيتقدّم."""
+        check = getattr(self.b, "is_code_request", None)
+        code = "```" in last_text or bool(check and check(last_text))
+        order = ["qwen", "deepseek", "smollm"] if code else ["smollm", "qwen", "deepseek"]
+        low = last_text.lower()
+        named = [r for r in order if r in low]
+        order = named + [r for r in order if r not in named]
+
+        def rank(c):
+            if c[3] != "local":
+                return 100
+            return order.index(c[4]) if c[4] in order else 50
+        return sorted(chain, key=rank)
+
     def _call(self, c, contents, deep: bool, system_extra: str = "") -> str:
+        if c[3] == "local":
+            return self._call_local(c, contents)
         if c[3] == "gemini":
             return self._call_gemini(c[4], contents, deep, system_extra)
         model = c[4] or os.environ.get("CODESTRAL_MODEL", "codestral-latest")
@@ -397,12 +410,20 @@ class RynCode:
                 prompt_len += sum(len(getattr(p, "text", "") or "") for p in ct.parts)
         except Exception:
             pass
+        last_text = ""
+        try:
+            last_text = "".join(getattr(p, "text", "") or "" for p in list(contents)[-1].parts)
+        except Exception:
+            pass
         tried: List[str] = []
         need_chars = prompt_len + len(system_extra) + BASE_SYSTEM_CHARS
-        fits = self.usable_chain(text_only, max_tier, exclude, need_chars)
-        if not fits and self.usable_chain(text_only, max_tier, exclude):
-            biggest = max(self.capacity_of(c) for c in self.usable_chain(text_only, max_tier, exclude))
+        usable = self.usable_chain(text_only, max_tier, exclude)
+        fits = [c for c in usable
+                if self.capacity_of(c) >= (len(last_text) if c[3] == "local" else need_chars)]
+        if not fits and usable:
+            biggest = max(self.capacity_of(c) for c in usable)
             raise self.b.ProviderError(413, "Ryn code ← الإدخال كبير (%d حرف)؛ أكبر نموذج متاح بيتحمّل %d حرف" % (need_chars, biggest))
+        fits = self._order(fits, last_text)
         for c in fits:
             if self._clock() - started > budget:
                 break
@@ -440,6 +461,7 @@ class RynCode:
             now = self._clock()
             models = []
             active = None
+            self._cands = {c[0]: c for c in all_candidates()}
             for rank, c in enumerate(self.chain(True), 1):
                 m = self._m(c[0])
                 u = self._m(self._ukey(c))
@@ -473,7 +495,7 @@ class RynCode:
                 "last": last[1] if last else "",
                 "all_exhausted": bool(models) and active is None,
                 "models": models,
-                "missing_keys": sum(1 for c in CANDIDATES if not self.has_key(c)),
+                "missing_keys": sum(1 for c in all_candidates() if not self.has_key(c)),
                 "note": "الاستخدام تقديري من عدّاد Ryn؛ الحد الحقيقي عند المزوّد.",
             }
 

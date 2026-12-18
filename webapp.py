@@ -1142,7 +1142,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
         <li>🐞 <b>تصحيح الكود</b>: فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه.</li>
         <li>🎙️ <b>تسجيل صوت</b> بيتحوّل لنص، و⬇️ <b>الكود بينزل بملف</b> تلقائياً.</li>
         <li>💬 <b>كل النماذج المجانية بمكان واحد</b>: Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1.</li>
-        <li>💻 <b>Ryn code</b>: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف؛ بيشتغل بأقوى نموذج متاح وبيتحوّل تلقائياً للي بعدو لما يخلص حدّو. زر عائم بيعرض الشغّال وحدّ كل نموذج.</li>
+        <li>💻 <b>Ryn code</b>: نماذج محلية بدون إنترنت (Qwen و DeepSeek للبرمجة، SmolLM2 للأسئلة العادية)، و Gemini للبحث بالإنترنت ويوتيوب. زر عائم بيعرض الشغّال وحدّ كل نموذج.</li>
         <li>🎨 <b>توليد صور</b> واقعية حسب وصفك.</li>
         <li>🌐 <b>إنترنت</b>: بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع.</li>
         <li>📎 <b>بيقرا الصور والملفات</b> (PDF وغيره).</li>
@@ -2966,7 +2966,7 @@ async function rcLoad(){
 }
 function rcPaint(d){
   const box=$('#rcBody');if(!box)return;
-  if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في أي مفتاح نموذج مجاني مضاف. ضيف مفتاح Gemini أو Groq أو OpenRouter بمتغيرات Render.</small>';return}
+  if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في نماذج جاهزة. حط ملفات gguf بمجلد models وبرنامج llama-server بمجلد llama، أو ضيف مفتاح Gemini.</small>';return}
   let h='';
   if(d.all_exhausted)h+='<div class="rc-act bad">⛔ كل النماذج خلص حدّها هلق، ورح يرجعوا تلقائياً لما يتصفّر الحد.</div>';
   else h+='<div class="rc-act">⚡ الشغّال هلق: <b>'+esc(d.active_label)+'</b>'+(d.last&&d.last!==d.active_label?'<small>آخر نموذج جاوب: '+esc(d.last)+'</small>':'')+'</div>';
@@ -2980,7 +2980,7 @@ function rcPaint(d){
       '<div class="rc-bar"><i class="'+hot+'" style="width:'+Math.min(100,m.pct||0)+'%"></i></div>'+
       '<div class="rc-sub">'+esc(sub)+'</div></div>';
   }).join('');
-  if(d.missing_keys)h+='<div class="rc-foot">+'+d.missing_keys+' نموذج إضافي بيشتغل لما تضيف مفتاحو على Render.</div>';
+  if(d.missing_keys)h+='<div class="rc-foot">+'+d.missing_keys+' نموذج مو جاهز (ناقص ملفو أو مفتاحو).</div>';
   h+='<div class="rc-foot">'+esc(d.note||'')+'</div>';
   box.innerHTML=h;
 }
@@ -5499,7 +5499,7 @@ def register(app, b):
             kind = ""
             yt = [m.group(0) for m in YT_RE.finditer(text)]
             net_fail = ""
-            if not net and not is_code_mode and b.client and len(text) < 1500 and "```" not in text:
+            if not net and not (is_code_mode and code_req) and b.client and len(text) < 1500 and "```" not in text:
                 net = needs_web(text)
             if (net or yt) and b.client:
                 try:

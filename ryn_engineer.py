@@ -1292,7 +1292,7 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
             except Exception:  # noqa: BLE001
                 pass
 
-    if os.environ.get("RYN_CODE_ENGINEER", "1") == "0":
+    if os.environ.get("RYN_CODE_ENGINEER", "1") == "0" or getattr(rc, "local_first", lambda: False)():
         return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
     ctx_last = context_text(contents) or text   # نص آخر رسالة كما وصل للنموذج (فيو ملفات GitHub إذا انحقنت)
     ctx = all_context(contents) or ctx_last     # كل المحادثة: الملف ممكن يكون بأي رسالة قديمة
