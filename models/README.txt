@@ -1,5 +1,3 @@
-حط هون ملفات النماذج (.gguf):
-  qwen2.5-coder-1.5b-instruct-q8_0.gguf
-  deepseek-coder-6.7b-instruct.Q4_K_M.gguf
-  SmolLM2-1.7B-Instruct (ملف gguf)
-أي ملف gguf تاني بتحطو هون بيطلع بقائمة Ryn code لحالو.
+انقل ملفات النماذج (.gguf) لهالمجلد وبس. Ryn code بيكتشفها لحالو ويعرضها بالزر العائم.
+وحط llama-server (ملف llama-server.exe على ويندوز) بنفس المجلد أو بمجلد bin.
+الدور (كود/محادثة) بيتخمّن من الاسم: أي اسم فيه coder أو code = كود، والباقي محادثة.

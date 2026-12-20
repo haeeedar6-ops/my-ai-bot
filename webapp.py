@@ -36,6 +36,7 @@ except Exception as _e:  # اختياري: الموقع بيشتغل بدونه�
     print(f'filegen.py غير متاح: {_e}')
 
 from ryn_engineer import run as engineer_run  # محرّك الهندسة (بروتوكولات + فحص آلي + إصلاح ذاتي) لوضع Ryn code
+import ryn_local
 from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف
 
 log = logging.getLogger("web")
@@ -579,6 +580,15 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 .rc-bar i.hot{background:#fbbf24}
 .rc-sub{font-size:10.5px;color:var(--sub);direction:rtl}
 .rc-foot,.rc-empty{display:block;font-size:11px;color:var(--sub);text-align:center;margin-top:6px}
+.rc-mode{display:flex;gap:8px;margin-bottom:10px}
+.rc-btn{flex:1;padding:8px 10px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.15));background:rgba(255,255,255,.05);color:var(--txt);font-size:13px;cursor:pointer;font-family:inherit}
+.rc-btn.on{background:rgba(var(--g-rgb),.22);border-color:rgba(var(--g-rgb),.7)}
+.rc-btn.sm{flex:none;padding:4px 10px;font-size:11px;margin-top:6px}
+.rc-pick{cursor:pointer}.rc-pick.sel{border-color:rgba(var(--g-rgb),.9)}
+.rc-set{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.rc-set label{font-size:13px;font-weight:700}
+.rc-set input,.rc-set select{padding:8px 10px;border-radius:10px;border:1px solid var(--line,rgba(255,255,255,.15));background:rgba(255,255,255,.05);color:var(--txt);font-size:13px;font-family:inherit}
+.rc-set small{font-size:11px;color:var(--sub)}
 
 /* ===== الدرج: بلوك تخصيص + مشاعر فوق، والمحادثات تحتو ===== */
 #drawer .dquick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 10px}
@@ -1142,7 +1152,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
         <li>🐞 <b>تصحيح الكود</b>: فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه.</li>
         <li>🎙️ <b>تسجيل صوت</b> بيتحوّل لنص، و⬇️ <b>الكود بينزل بملف</b> تلقائياً.</li>
         <li>💬 <b>كل النماذج المجانية بمكان واحد</b>: Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1.</li>
-        <li>💻 <b>Ryn code</b>: نماذج محلية بدون إنترنت (Qwen و DeepSeek للبرمجة، SmolLM2 للأسئلة العادية)، و Gemini للبحث بالإنترنت ويوتيوب. زر عائم بيعرض الشغّال وحدّ كل نموذج.</li>
+        <li>💻 <b>Ryn code</b>: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف؛ بيشتغل بأقوى نموذج متاح وبيتحوّل تلقائياً للي بعدو لما يخلص حدّو. زر عائم بيعرض الشغّال وحدّ كل نموذج.</li>
         <li>🎨 <b>توليد صور</b> واقعية حسب وصفك.</li>
         <li>🌐 <b>إنترنت</b>: بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع.</li>
         <li>📎 <b>بيقرا الصور والملفات</b> (PDF وغيره).</li>
@@ -1310,7 +1320,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
 </div>
 <div id="rcPanel" hidden>
   <div class="rc-sheet" role="dialog" aria-label="Ryn code">
-    <div class="rc-head"><b>💻 Ryn code · النماذج من الأقوى للأضعف</b><button id="rcClose" type="button" aria-label="إغلاق">✕</button></div>
+    <div class="rc-head"><b>💻 Ryn code · النماذج</b><button id="rcClose" type="button" aria-label="إغلاق">✕</button></div>
     <div id="rcBody"><small class="rc-empty">⚡ جاري جلب الحالة...</small></div>
   </div>
 </div>
@@ -2966,26 +2976,66 @@ async function rcLoad(){
 }
 function rcPaint(d){
   const box=$('#rcBody');if(!box)return;
-  if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في نماذج جاهزة. حط ملفات gguf بمجلد models وبرنامج llama-server بمجلد llama، أو ضيف مفتاح Gemini.</small>';return}
-  let h='';
-  if(d.all_exhausted)h+='<div class="rc-act bad">⛔ كل النماذج خلص حدّها هلق، ورح يرجعوا تلقائياً لما يتصفّر الحد.</div>';
-  else h+='<div class="rc-act">⚡ الشغّال هلق: <b>'+esc(d.active_label)+'</b>'+(d.last&&d.last!==d.active_label?'<small>آخر نموذج جاوب: '+esc(d.last)+'</small>':'')+'</div>';
+  if(rcView==='settings'){return}
+  if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في نماذج بعد. حط ملفات GGUF بمجلد models أو ضيف مفتاح Gemini من ⚙️ عدادات.</small><div class="rc-foot"><button class="rc-btn" data-rc="settings" type="button">⚙️ عدادات</button></div>';return}
+  const manual=d.mode==='manual';
+  let h='<div class="rc-mode"><button class="rc-btn'+(manual?'':' on')+'" data-rc="auto" type="button">🔄 تلقائي</button><button class="rc-btn'+(manual?' on':'')+'" data-rc="manual" type="button">👆 يدوي</button></div>';
+  if(d.all_exhausted)h+='<div class="rc-act bad">⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini.</div>';
+  else h+='<div class="rc-act">⚡ الشغّال هلق: <b>'+esc(d.active_label)+'</b>'+(d.last&&d.last!==d.active_label?'<small>آخر نموذج جاوب: '+esc(d.last)+'</small>':'')+'<small>'+(manual?'اضغط على أي نموذج لتختاره. Gemini بيتدخّل لحاله للبحث أو إذا فشل المحلي.':'Ryn بيختار لحاله، والبحث والروابط على Gemini.')+'</small></div>';
   h+=d.models.map(m=>{
     const cls=m.state==='ok'?'ok':(m.state==='cooldown'?'warn':'bad');
     const act=(m.key===d.active)?' act':'';
     const hot=(m.state==='ok'&&m.pct>=85)?'hot':'';
-    const sub=m.state==='ok'?(m.used+' / '+m.limit+' طلب اليوم'):(m.state_label+(m.resets_in?' · بيرجع بعد '+rcIn(m.resets_in):''));
-    return '<div class="rc-item'+act+'"><div class="rc-row"><span class="rc-n">'+m.rank+'</span><b>'+esc(m.label)+'</b><small>'+esc(m.provider)+'</small>'+
+    const local=m.kind==='local';
+    const sub=m.state==='ok'?(local?('محلي · بلا حدود'+(m.run_mode==='stream'?' · ⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)':(m.run_mode==='ram'?' · كله بالرام':''))+(m.loaded?' · محمّل':'')+(m.speed?(' · '+m.speed+' توكن/ث'):'')+(m.load_s?(' · تحميل '+m.load_s+'ث'):'')):(m.used+' / '+m.limit+' طلب اليوم')):(m.state_label+(m.resets_in?' · بيرجع بعد '+rcIn(m.resets_in):''));
+    return '<div class="rc-item rc-pick'+act+(m.selected&&manual?' sel':'')+'" data-key="'+esc(m.key)+'"><div class="rc-row"><span class="rc-n">'+(local?'💾':'🌐')+'</span><b>'+esc(m.label)+'</b><small>'+esc(m.provider)+(m.role==='code'?' · كود':(m.role==='chat'?' · محادثة':''))+'</small>'+
       '<span class="rc-st '+cls+'">'+esc(m.state_label)+'</span></div>'+
-      '<div class="rc-bar"><i class="'+hot+'" style="width:'+Math.min(100,m.pct||0)+'%"></i></div>'+
+      (local?'':'<div class="rc-bar"><i class="'+hot+'" style="width:'+Math.min(100,m.pct||0)+'%"></i></div>')+
       '<div class="rc-sub">'+esc(sub)+'</div></div>';
   }).join('');
-  if(d.missing_keys)h+='<div class="rc-foot">+'+d.missing_keys+' نموذج مو جاهز (ناقص ملفو أو مفتاحو).</div>';
-  h+='<div class="rc-foot">'+esc(d.note||'')+'</div>';
+  h+='<div class="rc-foot"><button class="rc-btn" data-rc="settings" type="button">⚙️ عدادات</button></div><div class="rc-foot">'+esc(d.note||'')+'</div>';
   box.innerHTML=h;
 }
+let rcView='';
+async function rcSelect(mode,key){
+  try{const r=await api('/api/ryn-code/select',{method:'POST',body:JSON.stringify({mode:mode,selected:key})});if(r.ok){rcData=await r.json();rcDot(rcData);rcPaint(rcData)}}catch(e){}
+}
+async function rcSettings(){
+  rcView='settings';const box=$('#rcBody');if(!box)return;
+  box.innerHTML='<small class="rc-empty">⚡ جاري التحميل...</small>';
+  let d=null;try{const r=await api('/api/ryn-code/settings');if(r.ok)d=await r.json()}catch(e){}
+  if(!d){box.innerHTML='<small class="rc-empty">تعذّر جلب العدادات</small>';return}
+  const s=d.settings||{};
+  let h='<div class="rc-set"><label>🔑 مفتاح Gemini (للبحث)</label><input id="rcKey" type="password" autocomplete="off" placeholder="'+(s.gemini_key_set?('محفوظ '+esc(s.gemini_key_masked||'')+' — اكتب مفتاح جديد لتغييره'):'الصق المفتاح هون')+'"><button class="rc-btn" data-rc="savekey" type="button">حفظ المفتاح</button>'+
+    (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات السيرفر.</small>':'')+'</div>';
+  h+='<div class="rc-set"><label>💾 النماذج المحلية</label>'+((d.local||[]).map(m=>'<div class="rc-item"><div class="rc-row"><b>'+esc(m.label)+'</b><small>'+esc(m.file)+'</small><span class="rc-st '+(m.found?'ok':'bad')+'">'+(m.found?'موجود':'الملف ناقص')+'</span></div>'+(m.auto?'<small>مكتشف تلقائياً من المجلد</small>':'<button class="rc-btn sm" data-rc="rm" data-id="'+esc(m.id)+'" type="button">حذف من القائمة</button>')+'</div>').join('')||'<small class="rc-empty">ما في نماذج مسجّلة</small>')+'</div>';
+  h+='<div class="rc-set"><label>➕ ضيف نموذج محلي</label><input id="rcNName" placeholder="الاسم (مثال: Qwen 7B)"><input id="rcNFile" placeholder="اسم ملف GGUF بمجلد models"><select id="rcNRole"><option value="code">كود</option><option value="chat">محادثة</option></select><input id="rcNCtx" type="number" value="4096" placeholder="ctx"><button class="rc-btn" data-rc="addm" type="button">إضافة</button></div>';
+  h+='<div class="rc-foot">مجلد النماذج: '+esc(s.models_dir||'')+'<br>llama-server: '+esc(s.llama_server||'مو موجود ❌')+'</div><div class="rc-foot"><button class="rc-btn" data-rc="back" type="button">⬅️ رجوع</button></div>';
+  box.innerHTML=h;
+}
+async function rcPost(body){try{const r=await api('/api/ryn-code/settings',{method:'POST',body:JSON.stringify(body)});return r.ok}catch(e){return false}}
+document.addEventListener('click',async e=>{
+  const body=e.target.closest&&e.target.closest('#rcBody');if(!body)return;
+  const btn=e.target.closest('[data-rc]');
+  if(btn){
+    const a=btn.dataset.rc;
+    if(a==='auto')return rcSelect('auto',rcData&&rcData.selected||'');
+    if(a==='manual')return rcSelect('manual',(rcData&&(rcData.selected||rcData.active))||'');
+    if(a==='settings')return rcSettings();
+    if(a==='back'){rcView='';await rcLoad();return rcPaint(rcData)}
+    if(a==='savekey'){const v=($('#rcKey').value||'').trim();if(!v)return;if(await rcPost({gemini_api_key:v})){$('#rcKey').value='';rcSettings();rcLoad()}return}
+    if(a==='rm'){if(await rcPost({remove_model:btn.dataset.id})){rcSettings();rcLoad()}return}
+    if(a==='addm'){
+      const name=($('#rcNName').value||'').trim(),file=($('#rcNFile').value||'').trim();if(!name||!file)return;
+      const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'')||('m'+Date.now());
+      if(await rcPost({add_model:{id:id,label:name,file:file,role:$('#rcNRole').value,ctx:parseInt($('#rcNCtx').value||'4096',10),tier:3}})){rcSettings();rcLoad()}
+      return}
+  }
+  const it=e.target.closest('.rc-pick');
+  if(it&&rcView!=='settings')rcSelect('manual',it.dataset.key);
+});
 async function openRcPanel(){
-  $('#rcPanel').hidden=false;
+  $('#rcPanel').hidden=false;rcView='';
   if(rcData)rcPaint(rcData);
   await rcLoad();
   if(rcFast)clearInterval(rcFast);
@@ -5499,7 +5549,7 @@ def register(app, b):
             kind = ""
             yt = [m.group(0) for m in YT_RE.finditer(text)]
             net_fail = ""
-            if not net and not (is_code_mode and code_req) and b.client and len(text) < 1500 and "```" not in text:
+            if not net and not is_code_mode and b.client and len(text) < 1500 and "```" not in text:
                 net = needs_web(text)
             if (net or yt) and b.client:
                 try:
@@ -6209,6 +6259,45 @@ def register(app, b):
         st = get_ryn_code(b).status()
         st["mode_on"] = bool(wm()["code"])
         return jsonify(st)
+
+    @app.post("/api/ryn-code/select")
+    def api_ryn_code_select():
+        bad = guard()
+        if bad:
+            return bad
+        d = request.get_json(silent=True) or {}
+        rc = get_ryn_code(b)
+        rc.update_settings(mode=str(d.get("mode", "")) or None, selected=d.get("selected"))
+        return jsonify(rc.status())
+
+    @app.get("/api/ryn-code/settings")
+    def api_ryn_code_settings_get():
+        bad = guard()
+        if bad:
+            return bad
+        rc = get_ryn_code(b)
+        return jsonify(settings=rc.get_settings(), local=[
+            {k: m[k] for k in ("id", "label", "file", "role", "ctx", "tier")} | {"found": bool(m["path"]), "auto": bool(m.get("auto"))}
+            for m in ryn_local.local_models()])
+
+    @app.post("/api/ryn-code/settings")
+    def api_ryn_code_settings_set():
+        bad = guard()
+        if bad:
+            return bad
+        d = request.get_json(silent=True) or {}
+        rc = get_ryn_code(b)
+        if "gemini_api_key" in d:
+            rc.update_settings(gemini_api_key=str(d.get("gemini_api_key") or ""))
+        add = d.get("add_model")
+        if isinstance(add, dict):
+            try:
+                ryn_local.add_model(add)
+            except ValueError as e:
+                return jsonify(error=str(e)), 400
+        if d.get("remove_model"):
+            ryn_local.remove_model(str(d["remove_model"]))
+        return jsonify(ok=True)
 
     @app.get("/api/model-quotas")
     def api_model_quotas():

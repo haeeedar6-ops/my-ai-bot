@@ -1,412 +1,231 @@
-"""اختبارات Ryn code: ترتيب السلسلة، التحويل التلقائي، حظر الحد، التعافي، تصفير اليوم."""
+"""اختبارات Ryn code الجديد: نماذج محلية + Gemini للبحث والاحتياط (بدون شبكة ولا llama-server حقيقي)."""
+import json
 import os
 import sys
 import tempfile
-import time
-import types
 import unittest
-os.environ["RYN_CODE_GEMINI_PAID"] = "1"   # الاختبارات بتفترض مفتاح Gemini مدفوع (Carbon/Argon/Neon)
-
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import ryn_code  # noqa: E402
+import ryn_local  # noqa: E402
 
 
-class FakeErr(Exception):
-    def __init__(self, code, msg=""):
-        self.code = code
+class PE(Exception):
+    def __init__(self, code, msg):
         super().__init__(msg)
+        self.code = code
 
 
-class FakeModels:
-    def __init__(self, owner):
-        self.owner = owner
-
-    def generate_content(self, model, contents, config):
-        self.owner.calls.append(model)
-        beh = self.owner.behavior.get(model)
-        if isinstance(beh, Exception):
-            raise beh
-        return types.SimpleNamespace(text=beh or ("جواب من " + model))
-
-
-class FakeBot:
-    CODE_SYSTEM_PROMPT = "code"
-    GROQ_BACKEND = {"name": "Groq", "base": "x", "key_env": "GROQ_API_KEY"}
-    OR_BACKEND = {"name": "OpenRouter", "base": "x", "key_env": "OPENROUTER_API_KEY"}
-    ProviderError = FakeErr
-
-    def __init__(self, gemini=True, groq=False, openrouter=False, nvidia=False, extra=()):
-        self.calls = []
-        self.behavior = {}
-        self.client = types.SimpleNamespace(models=FakeModels(self)) if gemini else None
-        self._groq, self._or, self._nv = groq, openrouter, nvidia
-        self._ready = set(extra) | ({"nvidia"} if nvidia else set())
-        self.FREE_API_PROVIDERS = {slug: {"name": slug} for slug in (set(extra) | {"nvidia"})}
-
-    def make_config(self, deep=True, system=None, *a, **k):
-        self.last_system = system
-        return {}
-
-    def get_system_prompt(self):
-        return "sys"
-
-    def discover_gemini_models(self):
-        return []
-
-    def _groq_ready(self):
-        return self._groq
-
-    def groq_catalog(self):
-        return []
-
-    def _or_key(self):
-        return "k" if self._or else ""
-
-    def _env_key(self, name):
-        return ""
-
-    def free_api_ready(self, slug):
-        return slug in self._ready
-
-    def free_api_backend(self, slug):
-        return {"name": "NVIDIA NIM", "base": "x", "key_env": "NVIDIA_API_KEY"}
-
-    def _call_backend(self, be, contents, deep, json_mode, models=None, out=None):
-        self.last_backend = be
-        m = models[0]
-        self.calls.append(m)
-        beh = self.behavior.get(m)
-        if isinstance(beh, Exception):
-            raise beh
-        return beh or ("جواب من " + m)
-
-
-def contents(text="اكتب كود"):
-    part = types.SimpleNamespace(text=text)
-    return [types.SimpleNamespace(role="user", parts=[part])]
+def contents(text):
+    return [SimpleNamespace(role="user", parts=[SimpleNamespace(text=text)])]
 
 
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
-        self.now = [1_800_000_000.0]
-        self.bot = FakeBot()
-        self.rc = ryn_code.RynCode(self.bot, storage_path=os.path.join(self.tmp, "s.json"),
-                                   clock=lambda: self.now[0])
+        self.models = os.path.join(self.tmp, "models")
+        os.makedirs(self.models)
+        reg = os.path.join(self.tmp, "ryn_models.json")
+        json.dump({"models_dir": "models", "local": [
+            {"id": "ds", "label": "DS", "file": "deepseek-coder-6.7b-instruct.Q4_K_M.gguf", "role": "code", "ctx": 4096, "tier": 2},
+            {"id": "qw", "label": "QW", "file": "qwen2.5-coder-1.5b-instruct-q8_0.gguf", "role": "code", "ctx": 8192, "tier": 3},
+            {"id": "sm", "label": "SM", "file": "SmolLM2-1.7B-Instruct*.gguf", "role": "chat", "ctx": 4096, "tier": 3},
+        ]}, open(reg, "w"))
+        for n in ("deepseek-coder-6.7b-instruct.Q4_K_M.gguf", "qwen2.5-coder-1.5b-instruct-q8_0.gguf",
+                  "SmolLM2-1.7B-Instruct-Q8_0.gguf"):
+            open(os.path.join(self.models, n), "wb").write(b"x")
+        self.env = mock.patch.dict(os.environ, {"RYN_MODELS_JSON": reg, "RYN_DATA_DIR": self.tmp,
+                                                 "RYN_LLAMA_SERVER": os.path.join(self.tmp, "llama-server")})
+        self.env.start()
+        open(os.path.join(self.tmp, "llama-server"), "w").write("x")
+        self.calls = []
+        self.bot = SimpleNamespace(client=object(), ProviderError=PE, CODE_SYSTEM_PROMPT="sys", get_system_prompt=lambda: "sys")
+        self.rc = ryn_code.RynCode(self.bot)
+        self.local_fail = set()
+        self.gem_fail = None
+
+        def fake_local(c, cts, extra):
+            self.calls.append(c[0])
+            if c[0] in self.local_fail:
+                raise RuntimeError("boom")
+            return "local:" + c[0]
+
+        def fake_gem(model, cts, extra="", search=False):
+            self.calls.append(("g", model, search))
+            if self.gem_fail:
+                raise self.gem_fail
+            return "gem:" + model
+
+        self.rc._call_local = fake_local
+        self.rc._call_gemini = fake_gem
+
+    def tearDown(self):
+        self.env.stop()
 
 
-class TestChain(Base):
-    def test_only_models_with_keys_ordered_strong_to_weak(self):
-        labels = [m["label"] for m in self.rc.status()["models"]]
-        self.assertEqual(labels[0], "Gemini 4 Carbon")
-        self.assertTrue(all("Gemini" in x for x in labels))
-        full = FakeBot(groq=True, openrouter=True, nvidia=True)
-        rc2 = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "s2.json"))
-        order = [m["key"] for m in rc2.status()["models"]]
-        keys = [c[0] for c in ryn_code.CANDIDATES]
-        self.assertEqual(order, [k for k in keys if k in order])
-        unavailable = [c for c in ryn_code.CANDIDATES if not rc2.has_key(c)]
-        self.assertEqual(rc2.status()["missing_keys"], len(unavailable))
-        self.assertTrue(all(c[3] in ("codestral",) or c[3].startswith("freeapi:") and c[3] != "freeapi:nvidia"
-                            for c in unavailable))
+class TestRouting(Base):
+    def test_registry_finds_files_and_patterns(self):
+        ms = {m["id"]: m for m in ryn_local.local_models()}
+        self.assertTrue(all(m["path"] for m in ms.values()))
+        self.assertTrue(ms["sm"]["path"].endswith("Q8_0.gguf"))
 
-    def test_no_keys_means_empty_chain(self):
-        rc = ryn_code.RynCode(FakeBot(gemini=False), storage_path=os.path.join(self.tmp, "e.json"))
-        self.assertEqual(rc.status()["models"], [])
-        with self.assertRaises(FakeErr):
-            rc.ask(contents())
+    def test_chat_goes_to_chat_model(self):
+        ans, note = self.rc.ask(contents("شو عاصمة فرنسا"))
+        self.assertEqual(ans, "local:sm")
 
-    def test_non_text_uses_gemini_only(self):
-        full = FakeBot(groq=True, openrouter=True, nvidia=True)
-        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "t.json"))
-        self.assertTrue(all(c[3] == "gemini" for c in rc.chain(text_only=False)))
+    def test_code_goes_to_code_model_by_tier(self):
+        ans, _ = self.rc.ask(contents("اكتب لي دالة python بترتب قائمة"))
+        self.assertEqual(ans, "local:ds")
 
+    def test_web_request_goes_to_gemini_with_search(self):
+        ans, _ = self.rc.ask(contents("ابحث على الانترنت عن آخر إصدار من flask"))
+        self.assertTrue(ans.startswith("gem:"))
+        self.assertTrue(self.calls[0][2])
 
-class TestNewProvidersAndPools(Base):
-    def test_new_free_providers_from_awesome_list_join_the_chain(self):
-        full = FakeBot(extra=("sambanova", "cf", "cohere"))
-        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "n.json"))
-        provs = {m["provider"] for m in rc.status()["models"]}
-        self.assertTrue({"SambaNova", "Cloudflare", "Cohere"} <= provs)
-        keys = [m["key"] for m in rc.status()["models"]]
-        self.assertEqual(keys, [c[0] for c in ryn_code.CANDIDATES if c[0] in keys])
+    def test_local_failure_falls_back_to_gemini(self):
+        self.local_fail = {"ds", "qw", "sm"}
+        ans, note = self.rc.ask(contents("اكتب كود python"))
+        self.assertTrue(ans.startswith("gem:"))
+        self.assertIn("تحوّل تلقائي", note)
 
-    def test_openrouter_models_share_one_daily_limit(self):
-        bot = FakeBot(gemini=False, openrouter=True)
-        rc = ryn_code.RynCode(bot, storage_path=os.path.join(self.tmp, "p.json"), clock=lambda: self.now[0])
-        rc.ask(contents())
-        rc.ask(contents())
-        st = rc.status()["models"]
-        self.assertTrue(all(m["used"] == 2 and m["shared"] == "OpenRouter" for m in st))
-        self.assertEqual(st[0]["limit"], 50)
+    def test_manual_selection_is_first(self):
+        self.rc.update_settings(mode="manual", selected="qw")
+        ans, _ = self.rc.ask(contents("شو عاصمة فرنسا"))
+        self.assertEqual(ans, "local:qw")
 
-    def test_pool_daily_limit_blocks_every_pool_member(self):
-        bot = FakeBot(gemini=False, openrouter=True)
-        rc = ryn_code.RynCode(bot, storage_path=os.path.join(self.tmp, "q.json"), clock=lambda: self.now[0])
-        first = rc.chain()[0][4]
-        bot.behavior[first] = FakeErr(429, "free-models-per-day quota exceeded")
-        with self.assertRaises(FakeErr):
-            rc.ask(contents())
-        self.assertEqual(bot.calls, [first])   # الباقي انحظر فوراً بدون محاولات ضايعة
-        self.assertTrue(all(m["state"] == "limit" for m in rc.status()["models"]))
+    def test_manual_still_escalates_when_web_needed(self):
+        self.rc.update_settings(mode="manual", selected="qw")
+        ans, _ = self.rc.ask(contents("search for the latest news"))
+        self.assertTrue(ans.startswith("gem:"))
 
-    def test_auth_error_blocks_whole_provider_after_one_call(self):
-        self.bot.behavior["gemini-4-carbon"] = FakeErr(403, "API key not valid")
-        with self.assertRaises(FakeErr):
-            self.rc.ask(contents())
-        self.assertEqual(self.bot.calls, ["gemini-4-carbon"])
-        self.assertTrue(all(m["state"] == "auth" for m in self.rc.status()["models"]))
+    def test_images_need_gemini(self):
+        ans, _ = self.rc.ask(contents("وصف الصورة"), text_only=False)
+        self.assertTrue(ans.startswith("gem:"))
+
+    def test_too_big_for_local_goes_gemini(self):
+        ans, _ = self.rc.ask(contents("x" * 30000))
+        self.assertTrue(ans.startswith("gem:"))
+
+    def test_daily_limit_blocks_gemini_not_local(self):
+        self.gem_fail = PE(429, "quota exceeded per day")
+        self.rc.ask(contents("hello"))   # محلي يجاوب
+        with self.assertRaises(PE):
+            self.local_fail = {"ds", "qw", "sm"}
+            self.rc.ask(contents("hello"))
+        st = self.rc.status()
+        g = next(m for m in st["models"] if m["key"] == "gemini_38_flash")
+        self.assertEqual(g["state"], "limit")
+        l = next(m for m in st["models"] if m["key"] == "ds")
+        self.assertEqual(l["limit"], 0)
 
 
-class TestFallback(Base):
-    def test_first_model_answers_and_usage_counted(self):
-        ans, note = self.rc.ask(contents())
-        self.assertIn("Carbon", note)
-        self.assertEqual(self.bot.calls, ["gemini-4-carbon"])
-        st = self.rc.status()["models"][0]
-        self.assertEqual((st["used"], st["state"]), (1, "ok"))
-
-    def test_daily_limit_moves_to_next_and_stays_blocked(self):
-        self.bot.behavior["gemini-4-carbon"] = FakeErr(429, "Quota exceeded: requests per day")
-        ans, note = self.rc.ask(contents())
-        self.assertIn("Argon", note)
-        self.assertIn("خلص الحد", note)
+class TestStatusAndSettings(Base):
+    def test_missing_file_and_binary_states(self):
+        os.remove(os.path.join(self.models, "qwen2.5-coder-1.5b-instruct-q8_0.gguf"))
         st = {m["key"]: m for m in self.rc.status()["models"]}
-        self.assertEqual(st["gemini_4_carbon"]["state"], "limit")
-        self.assertEqual(self.rc.status()["active"], "gemini_4_argon")
-        self.bot.calls.clear()
-        self.rc.ask(contents())
-        self.assertNotIn("gemini-4-carbon", self.bot.calls)
+        self.assertEqual(st["qw"]["state"], "nofile")
+        self.assertEqual(st["ds"]["state"], "ok")
 
-    def test_per_minute_limit_recovers_after_cooldown(self):
-        self.bot.behavior["gemini-4-carbon"] = FakeErr(429, "rate limit per minute")
-        self.rc.ask(contents())
-        self.assertEqual({m["key"]: m for m in self.rc.status()["models"]}["gemini_4_carbon"]["state"], "cooldown")
-        self.now[0] += 120
-        self.bot.behavior.pop("gemini-4-carbon")
-        self.bot.calls.clear()
-        self.rc.ask(contents())
-        self.assertEqual(self.bot.calls[0], "gemini-4-carbon")
+    def test_no_models_no_key_message(self):
+        self.rc.b.client = None
+        for f in os.listdir(self.models):
+            os.remove(os.path.join(self.models, f))
+        with self.assertRaises(PE):
+            self.rc.ask(contents("hi"))
 
-    def test_local_limit_marks_limit_without_provider_error(self):
-        os.environ["RYN_CODE_LIMIT_GEMINI_4_CARBON"] = "2"
-        try:
-            self.rc.ask(contents())
-            self.rc.ask(contents())
-            st = {m["key"]: m for m in self.rc.status()["models"]}["gemini_4_carbon"]
-            self.assertEqual((st["used"], st["limit"], st["state"]), (2, 2, "limit"))
-            self.bot.calls.clear()
-            self.rc.ask(contents())
-            self.assertEqual(self.bot.calls, ["gemini-4-argon"])
-        finally:
-            os.environ.pop("RYN_CODE_LIMIT_GEMINI_4_CARBON", None)
+    def test_settings_roundtrip_masks_key(self):
+        self.rc.update_settings(gemini_api_key="AIzaSyABCDEFGHIJKL1234")
+        s = self.rc.get_settings()
+        self.assertTrue(s["gemini_key_set"])
+        self.assertNotIn("ABCDEFGH", json.dumps(s))
+        rc2 = ryn_code.RynCode(self.bot)
+        self.assertTrue(rc2.get_settings()["gemini_key_set"])
 
-    def test_missing_and_generic_errors_skip_to_next(self):
-        self.bot.behavior["gemini-4-carbon"] = FakeErr(404, "model not found")
-        self.bot.behavior["gemini-4-argon"] = FakeErr(500, "boom")
-        ans, note = self.rc.ask(contents())
-        self.assertIn("Neon", note)
-        st = {m["key"]: m["state"] for m in self.rc.status()["models"]}
-        self.assertEqual((st["gemini_4_carbon"], st["gemini_4_argon"], st["gemini_4_neon"]),
-                         ("missing", "error", "ok"))
+    def test_add_and_remove_model(self):
+        ryn_local.add_model({"id": "new1", "label": "N", "file": "n.gguf", "role": "code", "ctx": 2048, "tier": 3})
+        self.assertIn("new1", [m["id"] for m in ryn_local.local_models()])
+        self.assertIsNone(ryn_local.clean_entry({"id": "x", "file": "../evil.gguf"}))
+        ryn_local.remove_model("new1")
+        self.assertNotIn("new1", [m["id"] for m in ryn_local.local_models()])
 
-    def test_all_exhausted_raises_and_flags(self):
-        for c in self.rc.chain():
-            self.bot.behavior[c[4]] = FakeErr(429, "quota per day")
-        with self.assertRaises(FakeErr) as cm:
-            self.rc.ask(contents())
-        self.assertEqual(cm.exception.code, 503)
-        self.assertTrue(self.rc.status()["all_exhausted"])
-
-    def test_empty_answer_counts_as_failure(self):
-        self.bot.behavior["gemini-4-carbon"] = "   "
-        ans, note = self.rc.ask(contents())
-        self.assertIn("Argon", note)
-
-    def test_new_day_resets_counters_and_blocks(self):
-        self.bot.behavior["gemini-4-carbon"] = FakeErr(429, "quota per day")
-        self.rc.ask(contents())
-        self.bot.behavior.pop("gemini-4-carbon")
-        self.now[0] += 86400 * 2
-        real = ryn_code._today
-        ryn_code._today = lambda: "2099-01-01"
-        try:
-            st = {m["key"]: m for m in self.rc.status()["models"]}["gemini_4_carbon"]
-            self.assertEqual((st["used"], st["state"]), (0, "ok"))
-        finally:
-            ryn_code._today = real
-
-    def test_state_persists_between_instances(self):
-        self.rc.ask(contents())
-        rc2 = ryn_code.RynCode(self.bot, storage_path=self.rc.path, clock=lambda: self.now[0])
-        self.assertEqual(rc2.status()["models"][0]["used"], 1)
+    def test_selected_must_exist(self):
+        self.rc.update_settings(mode="manual", selected="nope")
+        self.assertEqual(self.rc.get_settings()["selected"], "")
 
 
-class TestSkills(unittest.TestCase):
-    def test_catalog_is_complete_and_unique(self):
-        cat = ryn_code.skills_catalog()
-        ids = [x["id"] for x in cat]
-        self.assertEqual(len(ids), len(set(ids)))
-        self.assertGreaterEqual(len(ids), 6)
-        for x in cat:
-            self.assertTrue(x["label"] and x["desc"] and x["emoji"])
 
-    def test_prompt_uses_only_whitelisted_unique_ids(self):
-        out = ryn_code.build_skills_prompt(["tests", "evil", "tests", 5, None, "secure"])
-        self.assertIn("كتابة اختبارات", out)
-        self.assertIn("أمان أولاً", out)
-        self.assertNotIn("evil", out)
-        self.assertEqual(out.count("كتابة اختبارات"), 1)
+class TestAirLLMIdeas(Base):
+    def test_plan_load_ram_vs_stream(self):
+        m = {"path": os.path.join(self.models, "qwen2.5-coder-1.5b-instruct-q8_0.gguf"), "ctx": 4096}
+        big = 4 * 1024 ** 3
+        with open(m["path"], "wb") as f:
+            f.truncate(big)
+        self.assertEqual(ryn_local.plan_load(m, {"total": 16 * 1024 ** 3, "avail": 12 * 1024 ** 3})["mode"], "ram")
+        p = ryn_local.plan_load(m, {"total": 6 * 1024 ** 3, "avail": 3 * 1024 ** 3})
+        self.assertEqual(p["mode"], "stream")
+        self.assertLessEqual(p["ctx"], 2048)
+        self.assertEqual(ryn_local.plan_load(m, {"total": 0, "avail": 0})["mode"], "unknown")
 
-    def test_empty_or_bad_input_gives_empty_prompt(self):
-        for bad in (None, [], "tests", {"a": 1}, ["nope"], 7):
-            self.assertEqual(ryn_code.build_skills_prompt(bad), "")
+    def test_prewarm_reads_up_to_budget(self):
+        path = os.path.join(self.models, "SmolLM2-1.7B-Instruct-Q8_0.gguf")
+        with open(path, "wb") as f:
+            f.write(b"a" * 100000)
+        t = ryn_local.prewarm(path, 50000, chunk=10000)
+        t.join(5)
+        self.assertFalse(t.is_alive())
 
+    def test_mem_info_has_keys(self):
+        mi = ryn_local.mem_info()
+        self.assertIn("avail", mi)
+        self.assertIn("total", mi)
 
-class TestCustomSkills(unittest.TestCase):
-    def test_custom_skill_included_with_name_and_text(self):
-        out = ryn_code.build_skills_prompt([], [{"name": "مراجع صارم", "text": "راجع كل سطر"}])
-        self.assertIn("مراجع صارم", out)
-        self.assertIn("راجع كل سطر", out)
+    def test_status_exposes_run_mode_and_speed(self):
+        ryn_local.RUNTIME.stats["qw"] = {"tps": 4.2, "load_s": 3.1}
+        st = {m["key"]: m for m in self.rc.status()["models"]}
+        self.assertEqual(st["qw"]["speed"], 4.2)
+        self.assertIn(st["qw"]["run_mode"], ("ram", "stream", "unknown"))
+        self.assertEqual(st["gemini_38_flash"]["speed"], 0)
+        ryn_local.RUNTIME.stats.clear()
 
-    def test_custom_mixed_with_builtin(self):
-        out = ryn_code.build_skills_prompt(["tests"], [{"name": "x", "text": "y"}])
-        self.assertIn("كتابة اختبارات", out)
-        self.assertIn("«x»", out)
-
-    def test_bad_custom_items_are_ignored(self):
-        bad = [None, 5, "x", {"name": 1, "text": "t"}, {"name": "n"}, {"name": "", "text": "t"}, {"name": "n", "text": "   "}]
-        self.assertEqual(ryn_code.build_skills_prompt([], bad), "")
-        self.assertEqual(ryn_code.build_skills_prompt([], "nope"), "")
-
-    def test_count_and_length_limits(self):
-        many = [{"name": "s%d" % i, "text": "t"} for i in range(9)]
-        self.assertEqual(len(ryn_code.clean_custom_skills(many)), ryn_code.CUSTOM_MAX_COUNT)
-        big = ryn_code.clean_custom_skills([{"name": "n", "text": "ب" * 50000}])
-        self.assertEqual(len(big[0][1]), ryn_code.CUSTOM_MAX_CHARS)
-        total = ryn_code.clean_custom_skills([{"name": "n%d" % i, "text": "a" * 7000} for i in range(5)])
-        self.assertLessEqual(sum(len(t) for _, t in total), ryn_code.CUSTOM_MAX_TOTAL)
-
-    def test_null_bytes_removed(self):
-        out = ryn_code.clean_custom_skills([{"name": "n", "text": "a\x00b"}])
-        self.assertEqual(out[0][1], "ab")
+    def test_idle_reaper_stops_runtime(self):
+        rt = ryn_local.LocalRuntime()
+        rt._proc = mock.Mock(poll=lambda: None)
+        rt._proc.terminate = mock.Mock()
+        rt._proc.wait = mock.Mock()
+        rt._loaded, rt._last_used = "qw", 0.0
+        with mock.patch.dict(os.environ, {"RYN_LOCAL_IDLE_SECONDS": "1"}), \
+                mock.patch.object(ryn_local.time, "sleep", lambda s: None):
+            rt._reap_loop()
+        self.assertEqual(rt._loaded, "")
 
 
-class TestSystemExtra(Base):
-    def test_gemini_gets_extra_after_base_system_prompt(self):
-        self.rc.ask(contents(), system_extra="EXTRA-PLAYBOOK")
-        self.assertTrue(self.bot.last_system.startswith("sys"))
-        self.assertTrue(self.bot.last_system.endswith("EXTRA-PLAYBOOK"))
 
-    def test_no_extra_keeps_system_unchanged(self):
-        self.rc.ask(contents())
-        self.assertEqual(self.bot.last_system, "sys")
+class TestDropInFolder(Base):
+    def test_any_gguf_is_discovered_without_registry(self):
+        open(os.path.join(self.models, "My-Coder-7B-Q4.gguf"), "wb").write(b"x")
+        open(os.path.join(self.models, "Tiny-Chat.gguf"), "wb").write(b"x")
+        ms = {m["id"]: m for m in ryn_local.local_models()}
+        self.assertIn("auto_my_coder_7b_q4", ms)
+        self.assertEqual(ms["auto_my_coder_7b_q4"]["role"], "code")
+        self.assertEqual(ms["auto_tiny_chat"]["role"], "chat")
+        self.assertTrue(ms["auto_tiny_chat"]["path"])
 
-    def test_openai_compatible_backends_get_extra(self):
-        bot = FakeBot(gemini=False, groq=True, openrouter=True, nvidia=True, extra=("sambanova",))
-        for slug_kind, key in (("groq", "gptoss_120b"), ("or", "nemotron_ultra_550b_or"), ("freeapi", "sn_deepseek_v31")):
-            rc = ryn_code.RynCode(bot, storage_path=os.path.join(self.tmp, key + ".json"))
-            cand = next(c for c in ryn_code.CANDIDATES if c[0] == key)
-            rc._call(cand, contents(), True, "EXTRA-X")
-            self.assertTrue(bot.last_backend["system"].endswith("EXTRA-X"), key)
-            self.assertIn("code", bot.last_backend["system"])
+    def test_registered_files_are_not_duplicated(self):
+        ids = [m["id"] for m in ryn_local.local_models()]
+        self.assertEqual(len([i for i in ids if i.startswith("auto_")]), 0)
 
+    def test_llama_server_found_inside_models_folder(self):
+        with mock.patch.dict(os.environ, {"RYN_LLAMA_SERVER": ""}):
+            open(os.path.join(self.models, "llama-server.exe"), "w").write("x")
+            self.assertTrue(ryn_local.server_binary().endswith("llama-server.exe"))
 
-class TestTiersAndExclude(Base):
-    def test_tier_assignment(self):
-        self.assertEqual(ryn_code.tier_of("gemini_4_carbon"), 1)
-        self.assertEqual(ryn_code.tier_of("gemini_38_flash"), 2)
-        self.assertEqual(ryn_code.tier_of("gptoss_20b"), 3)
-        self.assertEqual(ryn_code.tier_of("unknown_model"), 3)
-
-    def test_max_tier_filters_chain_and_status_shows_tier(self):
-        only_strong = self.rc.usable_chain(True, max_tier=1)
-        self.assertTrue(only_strong and all(ryn_code.tier_of(c[0]) == 1 for c in only_strong))
-        self.assertEqual({m["tier"] for m in self.rc.status()["models"]} - {1, 2, 3}, set())
-
-    def test_ask_respects_max_tier_even_if_weaker_models_are_free(self):
-        for key in ("gemini_4_carbon", "gemini_4_argon", "gemini_4_neon", "gemini_4_hydrogen"):
-            self.bot.behavior[next(c[4] for c in ryn_code.CANDIDATES if c[0] == key)] = FakeErr(429, "quota per day")
-        with self.assertRaises(FakeErr):
-            self.rc.ask(contents(), max_tier=1)
-        ans, note = self.rc.ask(contents(), max_tier=3)
-        self.assertIn("3.8 Flash", note)
-
-    def test_exclude_skips_models_and_last_key_is_recorded(self):
-        ans, note = self.rc.ask(contents(), exclude={"gemini_4_carbon"})
-        self.assertIn("Argon", note)
-        self.assertEqual(self.rc.last_key, "gemini_4_argon")
-
-
-class TestCapacityAndAvailability(Base):
-    def test_paid_only_gemini_models_are_hidden_without_the_flag(self):
-        old = os.environ.pop("RYN_CODE_GEMINI_PAID", None)
-        try:
-            rc = ryn_code.RynCode(self.bot, storage_path=os.path.join(self.tmp, "free.json"))
-            keys = [m["key"] for m in rc.status()["models"]]
-            self.assertNotIn("gemini_4_carbon", keys)
-            self.assertNotIn("gemini_4_argon", keys)
-            self.assertNotIn("gemini_4_neon", keys)
-            self.assertEqual(keys[0], "gemini_4_hydrogen")        # أول نموذج مجاني متاح
-            ans, note = rc.ask(contents())
-            self.assertIn("Hydrogen", note)
-            self.assertEqual(self.bot.calls, ["gemini-4-hydrogen"])  # ما ضيّع طلبات على المدفوعين
-        finally:
-            if old is not None:
-                os.environ["RYN_CODE_GEMINI_PAID"] = old
-
-    def test_hydrogen_is_tier_one_and_flagged_paid_models_come_first(self):
-        self.assertEqual(ryn_code.tier_of("gemini_4_hydrogen"), 1)
-        order = [m["key"] for m in self.rc.status()["models"]][:4]
-        self.assertEqual(order, ["gemini_4_carbon", "gemini_4_argon", "gemini_4_neon", "gemini_4_hydrogen"])
-
-    def test_large_input_skips_models_that_would_truncate_it(self):
-        full = FakeBot(groq=True, openrouter=False)
-        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "cap.json"))
-        small = rc.usable_chain(need_chars=10_000)
-        big = rc.usable_chain(need_chars=60_000)
-        self.assertIn("gptoss_120b", [c[0] for c in small])
-        self.assertNotIn("gptoss_120b", [c[0] for c in big])      # Groq: سقف 24000 حرف بالتطبيق
-        self.assertTrue(all(c[3] == "gemini" for c in big))
-
-    def test_ask_never_sends_an_oversized_prompt_to_groq(self):
-        full = FakeBot(gemini=False, groq=True)
-        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "cap2.json"))
-        with self.assertRaises(FakeErr) as cm:
-            rc.ask(contents("x" * 40_000))
-        self.assertEqual(cm.exception.code, 413)
-        self.assertIn("كبير", str(cm.exception))
-        self.assertEqual(full.calls, [])
-
-    def test_capacity_env_override(self):
-        full = FakeBot(gemini=False, groq=True)
-        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "cap3.json"))
-        os.environ["RYN_CODE_CAPACITY_GPTOSS_120B"] = "90000"
-        try:
-            ans, note = rc.ask(contents("x" * 40_000))
-            self.assertIn("GPT-OSS 120B", note)
-        finally:
-            os.environ.pop("RYN_CODE_CAPACITY_GPTOSS_120B", None)
-
-    def test_token_budget_blocks_groq_after_200k_tokens(self):
-        full = FakeBot(gemini=False, groq=True)
-        rc = ryn_code.RynCode(full, storage_path=os.path.join(self.tmp, "tpd.json"))
-        rc._m("gptoss_120b")["tokens"] = 200_001
-        self.assertEqual({m["key"]: m["state"] for m in rc.status()["models"]}["gptoss_120b"], "limit")
-        self.assertGreaterEqual({m["key"]: m for m in rc.status()["models"]}["gptoss_120b"]["pct"], 100)
-
-
-class TestClassify(unittest.TestCase):
-    def test_kinds(self):
-        c = ryn_code.classify_error
-        self.assertEqual(c(FakeErr(429, "x"))[0], "limit")
-        self.assertEqual(c(FakeErr(None, "RESOURCE_EXHAUSTED quota"))[0], "limit")
-        self.assertEqual(c(FakeErr(401, "x"))[0], "auth")
-        self.assertEqual(c(FakeErr(404, "x"))[0], "missing")
-        self.assertEqual(c(FakeErr(500, "x"))[0], "error")
-        self.assertTrue(c(FakeErr(429, "requests per day"))[1])
-        self.assertFalse(c(FakeErr(429, "rate limit per minute"))[1])
+    def test_auto_model_is_usable_in_chain(self):
+        open(os.path.join(self.models, "Another-Model.gguf"), "wb").write(b"x")
+        keys = [c[0] for c in self.rc.chain()]
+        self.assertIn("auto_another_model", keys)
 
 
 if __name__ == "__main__":

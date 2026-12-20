@@ -1,88 +1,48 @@
-"""ryn_code.py — وضع Ryn code (بديل Ryn mix).
+"""ryn_code.py — وضع Ryn code (نماذج محلية على الجهاز + Gemini للبحث).
 
-الفكرة: سلسلة من النماذج المجانية المتوفّر لها مفتاح، مرتّبة من الأقوى للأضعف.
-كل طلب بيروح للأقوى المتاح. إذا خلص حدّو أو انضغط أو تعطّل، بيتحوّل تلقائياً للي بعدو،
-وبيتعلّم عليه (خلص الحد / مضغوط مؤقتاً / مفتاح مرفوض) وما بيرجع يجرّبو لحد ما يتعافى.
-
-ملاحظة عن "الحد": عدّاد الاستخدام محلّي (تقدير من Ryn نفسو) وحدودو الافتراضية تقديرية،
-أما الحد الحقيقي فعند المزوّد. لما المزوّد يرجّع 429 بنعتمد عليه فوراً مهما كان العدّاد.
-عدّل الحدود من متغيرات البيئة: RYN_CODE_LIMIT_<KEY> (مثال: RYN_CODE_LIMIT_GEMINI_4_CARBON=60).
+النماذج المحلية (GGUF) مسجّلة بملف ryn_models.json وبتشتغل عبر ryn_local.py بدون إنترنت.
+Gemini بيتدخّل تلقائياً بحالتين: (1) الطلب بدو إنترنت (بحث/رابط/يوتيوب/ملف/صورة/كبير)، (2) النموذج المحلي فشل.
+الاختيار من الزر العائم: تلقائي أو نموذج محدّد. المفاتيح بتنحط من "عدادات" وبتنخزّن بملف ryn_code_settings.json.
 """
 import json
 import logging
 import os
 import re
-import tempfile
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-import local_models
+import ryn_local
 
 log = logging.getLogger("ryn.code")
 
-# ترتيب السلسلة = الأقوى أولاً. (المفتاح، الاسم، المزوّد، النوع، المرجع، الحد اليومي التقديري، المجموعة المشتركة)
-# kind: gemini | groq | or | freeapi:<slug> | codestral
-# "المجموعة المشتركة": نماذج بتتقاسم حد واحد عند المزوّد (مثلاً كل نماذج OpenRouter المجانية = 50 طلب باليوم،
-# وكل نماذج Cloudflare = 10,000 Neurons باليوم)، فبتنحسب سوا وبتنحظر سوا لما يخلص الحد.
-# المزودين الجدد (SambaNova وCloudflare وCohere) مأخودين من قائمة awesome-free-llm-apis (تحقق 18 تشرين الأول 2026).
-# الترتيب مبني على حجم النموذج وتخصصه، مو على اختبار أداء. بدّلو من هون إذا بتحب.
-CANDIDATES: Tuple[Tuple[str, str, str, str, str, int, str], ...] = (
-    # محلية (بدون إنترنت). المرجع = معرّف الملف بمجلد models
-    ("local_qwen", "Qwen2.5 Coder 1.5B", "محلي", "local", "qwen", 100000, ""),
-    ("local_deepseek", "DeepSeek Coder 6.7B", "محلي", "local", "deepseek", 100000, ""),
-    ("local_smollm", "SmolLM2 1.7B", "محلي", "local", "smollm", 100000, ""),
-    # Gemini المجانية: للبحث بالإنترنت ويوتيوب، واحتياط إذا المحلي ما اشتغل
-    ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "Google Gemini", "gemini", "gemini-4-hydrogen", 100, ""),
-    ("gemini_38_flash", "Gemini 3.8 Flash", "Google Gemini", "gemini", "gemini-3.8-flash", 100, ""),
-    ("gemini_36_flash", "Gemini 3.6 Flash", "Google Gemini", "gemini", "gemini-3.6-flash", 100, ""),
-    ("gemini_35_lite", "Gemini 3.5 Flash-Lite", "Google Gemini", "gemini", "gemini-3.5-flash-lite", 100, ""),
-    ("gemini_31_lite", "Gemini 3.1 Flash-Lite", "Google Gemini", "gemini", "gemini-3.1-flash-lite", 100, ""),
+# Gemini المجاني فقط (للبحث وللحالات يلي المحلي ما بيكفي). (المفتاح، الاسم، المرجع، الحد اليومي التقديري، المستوى)
+GEMINI_MODELS: Tuple[Tuple[str, str, str, int, int], ...] = (
+    ("gemini_38_flash", "Gemini 3.8 Flash", "gemini-3.8-flash", 100, 2),
+    ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "gemini-4-hydrogen", 100, 1),
 )
+PAID_ONLY = {"gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"}
 
-TIERS = {"gemini_4_hydrogen": 1, "gemini_38_flash": 2, "gemini_36_flash": 2,
-         "local_qwen": 2, "local_deepseek": 2}
-
-LOCAL_SYSTEM = ("You are Ryn, a helpful assistant. Reply in the user's language. "
-                "For code requests give complete working code in code blocks.")
-
-
-def all_candidates() -> tuple:
-    """القائمة الثابتة + أي ملف gguf إضافي حطّو المستخدم بمجلد models."""
-    known = {c[4] for c in CANDIDATES if c[3] == "local"}
-    extra = tuple(("local_" + r, r[:40], "محلي", "local", r, 100000, "")
-                  for r in local_models.scan() if r not in known)
-    return CANDIDATES + extra
-
-
-def tier_of(key: str) -> int:
-    return TIERS.get(key, 3)
-
-
-# أقصى حجم إدخال (بالحروف) بيتحمّلو كل نموذج هون. Gemini: نافذة 1,048,576 توكن (حسب Google). Groq: سقف التطبيق نفسو
-# (max_chars بـ bot.py). الباقي افتراضي متحفّظ لأنو ما تحققت منو؛ عدّلو بـ RYN_CODE_CAPACITY_<KEY>.
 DEFAULT_CAPACITY_CHARS = 100_000
 GEMINI_CAPACITY_CHARS = 2_000_000
 BASE_SYSTEM_CHARS = 4_000
 
-# سقف التوكنات اليومي (TPD) المعروف: Groq GPT-OSS 120B و SambaNova (200K لكل نموذج) حسب قائمة awesome-free-llm-apis.
-TOKEN_LIMITS = {"gptoss_120b": 200_000, "sn_deepseek_v31": 200_000, "sn_gptoss_120b": 200_000, "sn_llama33_70b": 200_000}
-
-# حدود المجموعات المشتركة (تقديرية، بتتعدّل بـ RYN_CODE_LIMIT_POOL_<NAME>)
-POOL_LIMITS = {"openrouter": 50, "cloudflare": 60}
-POOL_LABELS = {"openrouter": "OpenRouter", "cloudflare": "Cloudflare"}
-
 STATE_LABELS = {
-    "ok": "شغّال",
-    "limit": "خلص الحد",
-    "cooldown": "مضغوط مؤقتاً",
-    "auth": "المفتاح مرفوض",
-    "missing": "غير متاح حالياً",
-    "error": "تعطّل مؤقتاً",
+    "ok": "شغّال", "limit": "خلص الحد", "cooldown": "مضغوط مؤقتاً", "auth": "المفتاح مرفوض",
+    "missing": "غير متاح حالياً", "error": "تعطّل مؤقتاً", "nofile": "ملف النموذج مو موجود",
+    "nobin": "llama-server مو موجود",
 }
 
 _LIMIT_DAY_HINTS = ("per day", "perday", "daily", "requests per day", "quota", "resource_exhausted", "exhausted")
-_LIMIT_MIN_HINTS = ("per minute", "perminute", "per second", "tokens per minute", "try again in", "retry")
+
+# كلمات بتدل إنو الطلب بدو إنترنت (بحث/أخبار/روابط) → Gemini
+_WEB_HINTS = re.compile(
+    r"(https?://|www\.|youtube\.com|youtu\.be|ابحث|بحث عن|دور على|على الانترنت|على الإنترنت|من الانترنت|من الإنترنت|"
+    r"آخر إصدار|اخر اصدار|آخر نسخة|اخر نسخة|أخبار|اخبار|سعر|الطقس|اليوم|حالياً|حاليا|"
+    r"\bsearch\b|\bgoogle\b|\blatest\b|\bnews\b|\bcurrent\b|\bnewest\b|\bdocs for\b)", re.I)
+_CODE_HINTS = re.compile(
+    r"(```|def |class |function|import |#include|SELECT |=>|\bbug\b|error|exception|traceback|كود|برمج|سكربت|"
+    r"دالة|ثغرة|اختبار|تصليح|صلّح|صلح|اكتب لي|html|css|python|javascript|java\b|kotlin|c\+\+)", re.I)
 
 
 def _today() -> str:
@@ -112,43 +72,75 @@ def classify_error(e: BaseException) -> Tuple[str, bool]:
     return "error", False
 
 
-class RynCode:
-    """سلسلة Ryn code. الحالة (العدّادات والحظر) مشتركة لكل المستخدمين لأن المفاتيح مفتاح المالك."""
+def last_user_text(contents) -> str:
+    try:
+        for ct in reversed(list(contents)):
+            if getattr(ct, "role", "user") == "user":
+                t = " ".join(getattr(p, "text", "") or "" for p in ct.parts).strip()
+                if t:
+                    return t
+    except Exception:
+        pass
+    return ""
 
-    def __init__(self, bot, storage_path: Optional[str] = None, clock=time.time):
+
+def wants_web(text: str) -> bool:
+    return bool(_WEB_HINTS.search(text or ""))
+
+
+def looks_like_code(text: str) -> bool:
+    return bool(_CODE_HINTS.search(text or ""))
+
+
+class RynCode:
+    """الحالة (الاختيار + عدّادات Gemini + الحظر) محفوظة بملفين بمجلد البيانات."""
+
+    def __init__(self, bot, storage_path: Optional[str] = None, clock=time.time, settings_path: Optional[str] = None):
         self.b = bot
         self._clock = clock
-        base = os.environ.get("RYN_DATA_DIR", tempfile.gettempdir())
+        base = os.environ.get("RYN_DATA_DIR") or os.path.join(os.path.expanduser("~"), ".ryn-code")
+        try:
+            os.makedirs(base, exist_ok=True)
+        except OSError:
+            pass
         self.path = storage_path or os.path.join(base, "ryn_code_state.json")
+        self.settings_path = settings_path or os.path.join(base, "ryn_code_settings.json")
         self._lock = threading.RLock()
         self._state: Dict[str, Any] = {"day": _today(), "last": "", "last_ts": 0.0, "models": {}}
-        self._cands = {c[0]: c for c in all_candidates()}
+        self._settings: Dict[str, Any] = {"mode": "auto", "selected": "", "gemini_api_key": ""}
+        self._gclient = None
+        self._gclient_key = ""
         self.last_key = ""
         self._load()
 
     # ---------- التخزين ----------
     def _load(self) -> None:
-        try:
-            if os.path.isfile(self.path):
-                with open(self.path, "r", encoding="utf-8") as f:
-                    d = json.load(f)
-                if isinstance(d, dict) and isinstance(d.get("models"), dict):
-                    self._state.update(d)
-        except Exception:
-            log.warning("ryn_code: ما قدرت أقرأ ملف الحالة، بدأت من الصفر")
+        for path, target in ((self.path, self._state), (self.settings_path, self._settings)):
+            try:
+                if os.path.isfile(path):
+                    with open(path, "r", encoding="utf-8") as f:
+                        d = json.load(f)
+                    if isinstance(d, dict):
+                        target.update(d)
+            except Exception:
+                log.warning("ryn_code: ما قدرت أقرأ %s، بدأت من الصفر", path)
+        if not isinstance(self._state.get("models"), dict):
+            self._state["models"] = {}
         self._roll_day()
 
-    def _save(self) -> None:
+    def _write(self, path: str, data: Dict[str, Any]) -> None:
         try:
-            tmp = self.path + ".tmp"
+            tmp = path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self._state, f, ensure_ascii=False)
-            os.replace(tmp, self.path)
+                json.dump(data, f, ensure_ascii=False)
+            os.replace(tmp, path)
         except Exception:
             pass
 
+    def _save(self) -> None:
+        self._write(self.path, self._state)
+
     def _roll_day(self) -> None:
-        """بيوم جديد بتتصفّر العدّادات وحظر الحد اليومي."""
         today = _today()
         if self._state.get("day") != today:
             self._state = {"day": today, "last": self._state.get("last", ""),
@@ -158,211 +150,190 @@ class RynCode:
     def _m(self, key: str) -> Dict[str, Any]:
         return self._state["models"].setdefault(key, {"used": 0, "tokens": 0, "until": 0.0, "reason": "", "fail": 0})
 
-    # ---------- التوفّر والحدود ----------
-    @staticmethod
-    def _pool(c) -> str:
-        return c[6] if len(c) > 6 else ""
+    # ---------- الإعدادات (عدادات) ----------
+    def get_settings(self) -> Dict[str, Any]:
+        k = self._gemini_key()
+        masked = ("…" + k[-4:]) if len(k) > 8 else ("•" * len(k))
+        return {"mode": self._settings.get("mode", "auto"), "selected": self._settings.get("selected", ""),
+                "gemini_key_set": bool(k), "gemini_key_masked": masked,
+                "gemini_key_source": "settings" if self._settings.get("gemini_api_key") else ("env" if k else ""),
+                "models_dir": ryn_local.models_dir(ryn_local.load_registry()),
+                "llama_server": ryn_local.server_binary()}
 
-    def _ukey(self, c) -> str:
-        """مفتاح عدّاد الاستخدام: للمجموعة المشتركة إذا في، وإلا للنموذج نفسو."""
-        p = self._pool(c)
-        return ("pool:" + p) if p else c[0]
+    def update_settings(self, mode: Optional[str] = None, selected: Optional[str] = None,
+                        gemini_api_key: Optional[str] = None) -> None:
+        with self._lock:
+            if mode in ("auto", "manual"):
+                self._settings["mode"] = mode
+            if selected is not None:
+                ids = {c[0] for c in self._candidates()}
+                self._settings["selected"] = selected if selected in ids else ""
+                if self._settings["selected"] and mode != "auto":
+                    try:
+                        self.prewarm(self._settings["selected"])
+                    except Exception:
+                        pass
+            if gemini_api_key is not None:
+                self._settings["gemini_api_key"] = str(gemini_api_key).strip()[:200]
+                self._gclient, self._gclient_key = None, ""
+            self._write(self.settings_path, self._settings)
 
-    def limit_of(self, c) -> int:
-        p = self._pool(c)
-        if p:
-            name, default = "RYN_CODE_LIMIT_POOL_" + p.upper(), POOL_LIMITS.get(p, c[5])
-        else:
-            name, default = "RYN_CODE_LIMIT_" + c[0].upper(), c[5]
-        try:
-            return max(1, int(os.environ.get(name, default)))
-        except ValueError:
-            return default
+    def _gemini_key(self) -> str:
+        k = str(self._settings.get("gemini_api_key") or "").strip()
+        if k:
+            return k
+        for n in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            v = os.environ.get(n, "").strip()
+            if v:
+                return v
+        return ""
+
+    def _client(self):
+        """عميل Gemini: بمفتاح العدادات إذا موجود، وإلا عميل bot.py."""
+        key = str(self._settings.get("gemini_api_key") or "").strip()
+        if key:
+            if self._gclient is None or self._gclient_key != key:
+                from google import genai
+                self._gclient, self._gclient_key = genai.Client(api_key=key), key
+            return self._gclient
+        return getattr(self.b, "client", None)
+
+    # ---------- المرشّحين ----------
+    def _candidates(self) -> List[tuple]:
+        """(المفتاح، الاسم، المزوّد، النوع، المرجع/الملف، الحد، المستوى، الدور). المحلي أول وبعدو Gemini."""
+        out: List[tuple] = []
+        for m in ryn_local.local_models():
+            out.append((m["id"], m["label"], "محلي", "local", m["file"], 0, m["tier"], m["role"]))
+        for key, label, ref, lim, tier in GEMINI_MODELS:
+            out.append((key, label, "Google Gemini", "gemini", ref, lim, tier, "any"))
+        return out
+
+    def _cand(self, key: str) -> Optional[tuple]:
+        for c in self._candidates():
+            if c[0] == key:
+                return c
+        return None
+
+    def _local_info(self, key: str) -> Optional[Dict[str, Any]]:
+        for m in ryn_local.local_models():
+            if m["id"] == key:
+                return m
+        return None
+
+    def local_problem(self, c) -> str:
+        if c[3] != "local":
+            return ""
+        info = self._local_info(c[0])
+        if not info or not info.get("path"):
+            return "nofile"
+        if not ryn_local.server_binary():
+            return "nobin"
+        return ""
 
     def has_key(self, c) -> bool:
-        """هل في مفتاح للمزوّد (والموديل موجود بكتالوجو الحي إذا عرفنا نجيبو)."""
-        b = self.b
-        kind, ref = c[3], c[4]
+        if c[3] == "local":
+            return not self.local_problem(c)
         try:
-            if kind == "local":
-                return bool(local_models.server_exe()) and ref in local_models.scan()
-            if kind == "gemini":
-                if getattr(b, "client", None) is None:
-                    return False
-                try:
-                    live = set(b.discover_gemini_models() or [])
-                except Exception:
-                    live = set()
-                return not live or ref in live
-            if kind == "groq":
-                if not b._groq_ready():
-                    return False
-                try:
-                    ids = b.groq_catalog() or []
-                except Exception:
-                    ids = []
-                return not ids or ref in ids
-            if kind == "or":
-                return bool(b._or_key())
-            if kind == "codestral":
-                return bool(b._env_key("CODESTRAL_API_KEY"))
-            if kind.startswith("freeapi:"):
-                slug = kind.split(":", 1)[1]
-                return slug in getattr(b, "FREE_API_PROVIDERS", {}) and bool(b.free_api_ready(slug))
+            if c[0] in PAID_ONLY and os.environ.get("RYN_CODE_GEMINI_PAID", "0") != "1":
+                return False
+            return self._client() is not None
         except Exception:
             return False
-        return False
+
+    def limit_of(self, c) -> int:
+        if c[3] == "local":
+            return 0
+        try:
+            return max(1, int(os.environ.get("RYN_CODE_LIMIT_" + c[0].upper(), c[5])))
+        except ValueError:
+            return c[5]
 
     def capacity_of(self, c) -> int:
-        """أقصى حجم إدخال (حروف) بنرسلو لهالنموذج بدون ما ينقطع أو يترفض."""
         raw = os.environ.get("RYN_CODE_CAPACITY_" + c[0].upper())
         if raw:
             try:
                 return max(1000, int(raw))
             except ValueError:
                 pass
-        if c[3] == "local":   # تقريباً حرفين للتوكن، مع ترك مكان للرد
-            return local_models.context_size() * 2
         if c[3] == "gemini":
             return GEMINI_CAPACITY_CHARS
-        if c[3] == "groq":
-            return int(getattr(self.b, "GROQ_BACKEND", {}).get("max_chars") or 24000)
-        return DEFAULT_CAPACITY_CHARS
-
-    def token_limit_of(self, c) -> int:
-        try:
-            return int(os.environ.get("RYN_CODE_TPD_" + c[0].upper(), TOKEN_LIMITS.get(c[0], 0)))
-        except ValueError:
-            return TOKEN_LIMITS.get(c[0], 0)
+        info = self._local_info(c[0])
+        return max(1000, int((info or {}).get("ctx", 4096)) * 3 - 1500)   # تقدير: ~3 حروف/توكن مع هامش للرد
 
     def _blocked(self, c, now: float) -> str:
-        """سبب الحظر الحالي ('' إذا ما في)."""
         m = self._m(c[0])
         if m.get("until", 0) > now:
             return m.get("reason") or "error"
-        u = self._m(self._ukey(c))
-        if u.get("until", 0) > now:
-            return u.get("reason") or "limit"
-        if u.get("used", 0) >= self.limit_of(c):
-            return "limit"
-        tl = self.token_limit_of(c)
-        if tl and u.get("tokens", 0) >= tl:
+        lim = self.limit_of(c)
+        if lim and m.get("used", 0) >= lim:
             return "limit"
         return ""
 
     def chain(self, text_only: bool = True) -> List[tuple]:
-        """النماذج المتوفّر لها مفتاح بترتيب القوة. بدون نص صافي (صور/ملفات) بس Gemini."""
-        out = []
-        for c in all_candidates():
-            if not text_only and c[3] != "gemini":
-                continue
-            if self.has_key(c):
-                out.append(c)
-        return out
+        return [c for c in self._candidates() if (text_only or c[3] == "gemini") and self.has_key(c)]
 
     def usable_chain(self, text_only: bool = True, max_tier: int = 3, exclude=(), need_chars: int = 0) -> List[tuple]:
         with self._lock:
             self._roll_day()
             now = self._clock()
             return [c for c in self.chain(text_only)
-                    if tier_of(c[0]) <= max_tier and c[0] not in exclude and not self._blocked(c, now)
+                    if c[6] <= max_tier and c[0] not in exclude and not self._blocked(c, now)
                     and (not need_chars or self.capacity_of(c) >= need_chars)]
 
     # ---------- الاستدعاء ----------
-    def _call_gemini(self, model: str, contents, deep: bool, system_extra: str = "") -> str:
-        b = self.b
-        system = b.get_system_prompt() + (("\n\n" + system_extra) if system_extra else "")
-        last: Optional[BaseException] = None
-        for thinking in (True, False):
+    @staticmethod
+    def _to_messages(contents, system: str) -> List[Dict[str, str]]:
+        msgs = [{"role": "system", "content": system}]
+        for ct in contents:
+            text = " ".join(getattr(p, "text", "") or "" for p in ct.parts).strip()
+            if text:
+                msgs.append({"role": "assistant" if getattr(ct, "role", "user") == "model" else "user", "content": text})
+        return msgs
+
+    def _system(self, system_extra: str, local: bool) -> str:
+        base = getattr(self.b, "CODE_SYSTEM_PROMPT", "") or ""
+        if not base:
             try:
-                resp = b.client.models.generate_content(
-                    model=model, contents=contents,
-                    config=b.make_config(deep, system, thinking, False, model=model))
-                txt = getattr(resp, "text", None)
-                if txt:
-                    return txt
-                raise b.ProviderError(502, model + ": رد فاضي")
-            except Exception as e:  # noqa: BLE001
-                last = e
-                if getattr(e, "code", None) == 400 and thinking:
-                    continue
-                raise
-        raise last or RuntimeError("Gemini فشل")
+                base = self.b.get_system_prompt()
+            except Exception:
+                base = ""
+        return base + ((("\n\n" + system_extra) if system_extra else ""))
 
-    def _backend_for(self, c, system_extra: str = "") -> Dict[str, Any]:
-        b = self.b
-        kind = c[3]
-        suffix = ("\n\n" + system_extra) if system_extra else ""
-        if kind == "groq":
-            be = dict(b.GROQ_BACKEND)
-            be["system"] = (be.get("system") or b.CODE_SYSTEM_PROMPT) + suffix
-            return be
-        if kind == "or":
-            return {**b.OR_BACKEND, "prov": "custom", "match": (), "system": b.CODE_SYSTEM_PROMPT + suffix}
-        if kind == "codestral":
-            return {"name": "Codestral", "base": "https://codestral.mistral.ai/v1",
-                    "key_env": "CODESTRAL_API_KEY", "timeout_fast": 60, "timeout_deep": 120,
-                    "system": b.CODE_SYSTEM_PROMPT + suffix}
-        slug = kind.split(":", 1)[1]
-        be = dict(b.free_api_backend(slug))
-        be["system"] = b.CODE_SYSTEM_PROMPT + suffix
-        be["max_tokens"] = 6000
-        return be
+    def _call_local(self, c, contents, system_extra: str) -> str:
+        info = self._local_info(c[0])
+        if not info:
+            raise RuntimeError("النموذج مو بالسجل")
+        return ryn_local.RUNTIME.chat(info, self._to_messages(contents, self._system(system_extra, True)),
+                                      max_tokens=int(os.environ.get("RYN_LOCAL_MAX_TOKENS", "1024")))
 
-    def local_first(self) -> bool:
-        """في نموذج محلي جاهز؟ وقتها منلغي مراحل الهندسة المتعددة لأنها بطيئة كتير على جهاز ضعيف."""
-        return local_models.available()
+    def _call_gemini(self, model: str, contents, system_extra: str = "", search: bool = False) -> str:
+        from google.genai import types
+        client = self._client()
+        if client is None:
+            raise RuntimeError("ما في مفتاح Gemini")
+        system = self._system(system_extra, False)
+        cfg_kw: Dict[str, Any] = {"system_instruction": system}
+        if search:
+            cfg_kw["tools"] = [types.Tool(google_search=types.GoogleSearch())]
+        resp = client.models.generate_content(model=model, contents=contents,
+                                              config=types.GenerateContentConfig(**cfg_kw))
+        txt = getattr(resp, "text", None)
+        if txt:
+            return txt
+        raise self.b.ProviderError(502, model + ": رد فاضي")
 
-    def _call_local(self, c, contents) -> str:
-        cap = self.capacity_of(c)
-        msgs: List[Dict[str, str]] = []
-        used = 0
-        for ct in reversed(list(contents)):   # الأحدث أولاً، والقديم بينقص إذا ما بيتّسع
-            text = "".join(getattr(p, "text", "") or "" for p in ct.parts)
-            if not text:
-                continue
-            if msgs and used + len(text) > cap:
-                break
-            used += len(text)
-            msgs.append({"role": "user" if ct.role == "user" else "assistant", "content": text})
-        msgs.reverse()
-        return local_models.chat(c[4], [{"role": "system", "content": LOCAL_SYSTEM}] + msgs,
-                                 max_tokens=local_models.context_size() // 3)
-
-    def _order(self, chain: List[tuple], last_text: str) -> List[tuple]:
-        """المحلي أولاً: البرمجة Qwen ثم DeepSeek، والأسئلة العادية SmolLM2. وإذا ذكرت اسم النموذج بيتقدّم."""
-        check = getattr(self.b, "is_code_request", None)
-        code = "```" in last_text or bool(check and check(last_text))
-        order = ["qwen", "deepseek", "smollm"] if code else ["smollm", "qwen", "deepseek"]
-        low = last_text.lower()
-        named = [r for r in order if r in low]
-        order = named + [r for r in order if r not in named]
-
-        def rank(c):
-            if c[3] != "local":
-                return 100
-            return order.index(c[4]) if c[4] in order else 50
-        return sorted(chain, key=rank)
-
-    def _call(self, c, contents, deep: bool, system_extra: str = "") -> str:
+    def _call(self, c, contents, system_extra: str = "", search: bool = False) -> str:
         if c[3] == "local":
-            return self._call_local(c, contents)
-        if c[3] == "gemini":
-            return self._call_gemini(c[4], contents, deep, system_extra)
-        model = c[4] or os.environ.get("CODESTRAL_MODEL", "codestral-latest")
-        return self.b._call_backend(self._backend_for(c, system_extra), contents, deep, False, models=[model])
+            return self._call_local(c, contents, system_extra)
+        return self._call_gemini(c[4], contents, system_extra, search)
 
     # ---------- تسجيل النتائج ----------
     def _mark_success(self, c, tokens: int) -> None:
         with self._lock:
             self._roll_day()
-            u = self._m(self._ukey(c))
-            u["used"] = int(u.get("used", 0)) + 1
-            u["tokens"] = int(u.get("tokens", 0)) + max(0, int(tokens))
             m = self._m(c[0])
-            if m is not u:
-                m["used"] = int(m.get("used", 0)) + 1
-                m["tokens"] = int(m.get("tokens", 0)) + max(0, int(tokens))
+            m["used"] = int(m.get("used", 0)) + 1
+            m["tokens"] = int(m.get("tokens", 0)) + max(0, int(tokens))
             m["until"], m["reason"], m["fail"] = 0.0, "", 0
             self._state["last"], self._state["last_ts"] = c[0], self._clock()
             self._save()
@@ -374,20 +345,18 @@ class RynCode:
             self._roll_day()
             m = self._m(c[0])
             m["fail"] = int(m.get("fail", 0)) + 1
-            if kind == "limit":
+            if c[3] == "local":
+                m["until"], m["reason"] = now + min(300, 30 * m["fail"]), "error"
+            elif kind == "limit":
                 if daily:
-                    u = self._m(self._ukey(c))   # الحد اليومي بينحظر على مستوى المجموعة المشتركة إذا في
-                    u["until"], u["reason"] = _next_midnight(now), "limit"
-                    u["used"] = max(int(u.get("used", 0)), self.limit_of(c))
-                    m["reason"] = "limit"
+                    m["until"], m["reason"] = _next_midnight(now), "limit"
+                    m["used"] = max(int(m.get("used", 0)), self.limit_of(c))
                 else:
                     m["until"], m["reason"] = now + 90, "cooldown"
             elif kind == "auth":
-                # المفتاح مرفوض: كل نماذج نفس المزوّد بتتأثر، فبنحظرها سوا ما نضيّع محاولة على كل واحد
-                for other in CANDIDATES:
-                    if other[2] == c[2]:
-                        o = self._m(other[0])
-                        o["until"], o["reason"] = now + 3600, "auth"
+                for g in GEMINI_MODELS:
+                    o = self._m(g[0])
+                    o["until"], o["reason"] = now + 3600, "auth"
             elif kind == "missing":
                 m["until"], m["reason"] = now + 1800, "missing"
             else:
@@ -395,48 +364,64 @@ class RynCode:
             self._save()
         return m["reason"] if m.get("until", 0) > now else ("limit" if kind == "limit" else m["reason"])
 
+    # ---------- اختيار الترتيب ----------
+    def plan(self, usable: List[tuple], text: str, text_only: bool, need_chars: int) -> Tuple[List[tuple], bool]:
+        """بيرجّع (الترتيب النهائي، هل الطلب بدو بحث). المحلي أول، Gemini للحاجة أو كاحتياط."""
+        local = [c for c in usable if c[3] == "local"]
+        gem = [c for c in usable if c[3] == "gemini"]
+        web = wants_web(text)
+        sel = self._settings.get("selected", "")
+        manual = self._settings.get("mode") == "manual" and sel
+        sel_c = next((c for c in usable if c[0] == sel), None) if manual else None
+        if manual and sel_c is not None and sel_c[3] == "local":
+            local = [sel_c] + [c for c in local if c is not sel_c]
+        elif manual and sel_c is not None and sel_c[3] == "gemini":
+            gem = [sel_c] + [c for c in gem if c is not sel_c]
+            return gem + local, web
+        else:
+            want = "code" if looks_like_code(text) else "chat"
+            local.sort(key=lambda c: (0 if c[7] == want else 1, c[6]))
+        if web or not text_only:
+            return gem + local, web   # بحث/ملفات/صور: Gemini أول، والمحلي احتياط
+        return local + gem, web
+
     # ---------- التشغيل ----------
     def ask(self, contents, deep: bool = True, progress=None, text_only: bool = True,
             system_extra: str = "", max_tier: int = 3, exclude=()) -> Tuple[str, str]:
-        """بيجرّب النماذج بالترتيب لحد ما واحد يجاوب. بيرجّع (الجواب، اسم الموديل يلي جاوب)."""
+        """بيجرّب بالترتيب لحد ما واحد يجاوب. بيرجّع (الجواب، اسم الموديل يلي جاوب)."""
         started = self._clock()
         try:
-            budget = float(os.environ.get("RYN_CODE_MAX_SECONDS", "170"))
+            budget = float(os.environ.get("RYN_CODE_MAX_SECONDS", "300"))
         except ValueError:
-            budget = 170.0
+            budget = 300.0
         prompt_len = 0
         try:
             for ct in contents:
                 prompt_len += sum(len(getattr(p, "text", "") or "") for p in ct.parts)
         except Exception:
             pass
-        last_text = ""
-        try:
-            last_text = "".join(getattr(p, "text", "") or "" for p in list(contents)[-1].parts)
-        except Exception:
-            pass
-        tried: List[str] = []
+        text = last_user_text(contents)
         need_chars = prompt_len + len(system_extra) + BASE_SYSTEM_CHARS
-        usable = self.usable_chain(text_only, max_tier, exclude)
-        fits = [c for c in usable
-                if self.capacity_of(c) >= (len(last_text) if c[3] == "local" else need_chars)]
-        if not fits and usable:
-            biggest = max(self.capacity_of(c) for c in usable)
+        every = self.usable_chain(text_only, max_tier, exclude)
+        usable = self.usable_chain(text_only, max_tier, exclude, need_chars)
+        if not usable and every:
+            biggest = max(self.capacity_of(c) for c in every)
             raise self.b.ProviderError(413, "Ryn code ← الإدخال كبير (%d حرف)؛ أكبر نموذج متاح بيتحمّل %d حرف" % (need_chars, biggest))
-        fits = self._order(fits, last_text)
-        for c in fits:
+        order, web = self.plan(usable, text, text_only, need_chars)
+        tried: List[str] = []
+        for c in order:
             if self._clock() - started > budget:
                 break
-            with self._lock:   # ممكن يكون انحظر من فشل قبل شوي (مفتاح مرفوض أو حد مشترك)
+            with self._lock:
                 if self._blocked(c, self._clock()):
                     continue
             if progress:
                 try:
-                    progress("🧠 Ryn code · " + c[1])
+                    progress(("🌐 " if (web and c[3] == "gemini") else "🧠 ") + "Ryn code · " + c[1])
                 except Exception:
                     pass
             try:
-                ans = self._call(c, contents, deep, system_extra)
+                ans = self._call(c, contents, system_extra, search=(web and c[3] == "gemini"))
             except Exception as e:  # noqa: BLE001
                 reason = self._mark_failure(c, e)
                 tried.append("%s (%s)" % (c[1], STATE_LABELS.get(reason, reason)))
@@ -446,13 +431,34 @@ class RynCode:
                 self._mark_success(c, (prompt_len + len(system_extra) + BASE_SYSTEM_CHARS + len(ans)) // 3)
                 self.last_key = c[0]
                 note = "Ryn code · " + c[1]
+                if c[3] == "gemini" and order and c is not order[0]:
+                    note += " (تحوّل تلقائي)"
                 if tried:
                     note += " (بعد ما تخطّيت: " + "، ".join(tried[:3]) + ")"
                 return ans, note
             self._mark_failure(c, RuntimeError("رد فاضي"))
             tried.append(c[1] + " (رد فاضي)")
-        detail = "، ".join(tried[:6]) or "كل النماذج خلص حدّها أو ما في مفاتيح"
-        raise self.b.ProviderError(503, "Ryn code ← ما في موديل متاح هلق: " + detail)
+        if not order:
+            raise self.b.ProviderError(503, "Ryn code ← ما في نموذج متاح: حط ملفات النماذج بمجلد models أو مفتاح Gemini بالعدادات")
+        raise self.b.ProviderError(503, "Ryn code ← ما في موديل متاح هلق: " + ("، ".join(tried[:6]) or "كلهم انحظروا"))
+
+    def _run_mode(self, c) -> str:
+        """ram / stream / unknown: كيف رح يشتغل النموذج على هالجهاز."""
+        info = self._local_info(c[0])
+        if not info or not info.get("path"):
+            return ""
+        return ryn_local.plan_load(info)["mode"]
+
+    def prewarm(self, key: str) -> bool:
+        """تسخين ملف النموذج بالخلفية (لما المستخدم يختاره من الزر) لتقليل زمن أول رد."""
+        info = self._local_info(key)
+        if not info or not info.get("path") or ryn_local.RUNTIME.loaded == key:
+            return False
+        budget = int(ryn_local.mem_info().get("avail", 0) * 0.5)
+        if budget <= 0:
+            return False
+        ryn_local.prewarm(info["path"], budget)
+        return True
 
     # ---------- الحالة للزر العائم ----------
     def status(self) -> Dict[str, Any]:
@@ -461,42 +467,46 @@ class RynCode:
             now = self._clock()
             models = []
             active = None
-            self._cands = {c[0]: c for c in all_candidates()}
-            for rank, c in enumerate(self.chain(True), 1):
+            sel = self._settings.get("selected", "")
+            manual = self._settings.get("mode") == "manual" and sel
+            cands = self._candidates()
+            for rank, c in enumerate(cands, 1):
                 m = self._m(c[0])
-                u = self._m(self._ukey(c))
-                lim = self.limit_of(c)
-                used = int(u.get("used", 0))
-                why = self._blocked(c, now)
+                prob = self.local_problem(c)
+                why = prob or ("" if self.has_key(c) else "missing") or self._blocked(c, now)
                 state = why or "ok"
-                if state == "ok" and active is None:
+                if state == "ok" and active is None and (not manual or c[0] == sel):
                     active = c[0]
+                lim = self.limit_of(c)
+                used = int(m.get("used", 0))
                 resets = 0
-                until = max(float(m.get("until", 0)), float(u.get("until", 0)))
-                if why and until > now:
-                    resets = int(until - now)
+                if why in ("limit", "cooldown", "error", "auth", "missing") and m.get("until", 0) > now:
+                    resets = int(m["until"] - now)
                 elif why == "limit":
                     resets = int(_next_midnight(now) - now)
                 models.append({
-                    "key": c[0], "label": c[1], "provider": c[2], "rank": rank, "tier": tier_of(c[0]),
-                    "state": state, "state_label": STATE_LABELS.get(state, state),
-                    "used": used, "limit": lim, "tokens": int(u.get("tokens", 0)),
-                    "shared": POOL_LABELS.get(self._pool(c), ""),
-                    "pct": min(100.0, round(max(used * 100.0 / lim,
-                                                (int(u.get("tokens", 0)) * 100.0 / self.token_limit_of(c)) if self.token_limit_of(c) else 0), 1)),
-                    "capacity_chars": self.capacity_of(c),
-                    "resets_in": resets,
+                    "key": c[0], "label": c[1], "provider": c[2], "kind": c[3], "role": c[7], "rank": rank,
+                    "tier": c[6], "state": state, "state_label": STATE_LABELS.get(state, state),
+                    "used": used, "limit": lim, "tokens": int(m.get("tokens", 0)),
+                    "shared": "", "pct": (min(100.0, round(used * 100.0 / lim, 1)) if lim else 0.0),
+                    "capacity_chars": self.capacity_of(c), "resets_in": resets,
+                    "selected": c[0] == sel,
+                    "loaded": bool(c[3] == "local" and ryn_local.RUNTIME.loaded == c[0]),
+                    "speed": (ryn_local.RUNTIME.stats.get(c[0], {}).get("tps") or 0) if c[3] == "local" else 0,
+                    "load_s": (ryn_local.RUNTIME.stats.get(c[0], {}).get("load_s") or 0) if c[3] == "local" else 0,
+                    "run_mode": self._run_mode(c) if c[3] == "local" else "",
                 })
-            last = self._cands.get(self._state.get("last", ""))
+            last = self._cand(self._state.get("last", ""))
+            alive = [m for m in models if m["state"] == "ok"]
             return {
-                "day": self._state["day"],
-                "active": active,
-                "active_label": self._cands[active][1] if active else "",
+                "day": self._state["day"], "active": active,
+                "active_label": next((m["label"] for m in models if m["key"] == active), ""),
                 "last": last[1] if last else "",
-                "all_exhausted": bool(models) and active is None,
+                "all_exhausted": bool(models) and not alive,
+                "mode": "manual" if manual else "auto", "selected": sel,
                 "models": models,
-                "missing_keys": sum(1 for c in all_candidates() if not self.has_key(c)),
-                "note": "الاستخدام تقديري من عدّاد Ryn؛ الحد الحقيقي عند المزوّد.",
+                "missing_keys": sum(1 for c in cands if not self.has_key(c)),
+                "note": "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google.",
             }
 
 
