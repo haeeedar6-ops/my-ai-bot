@@ -23,6 +23,10 @@ GEMINI_MODELS: Tuple[Tuple[str, str, str, int, int], ...] = (
 )
 PAID_ONLY = {"gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"}
 
+# مستويات التفكير بـ Ryn code (بدل اختيار النموذج): المفتاح، الاسم
+LEVELS: Tuple[Tuple[str, str], ...] = (("low", "منخفض"), ("medium", "متوسط"), ("high", "قوي"))
+DEFAULT_LEVEL = "medium"
+
 DEFAULT_CAPACITY_CHARS = 100_000
 GEMINI_CAPACITY_CHARS = 2_000_000
 BASE_SYSTEM_CHARS = 4_000
@@ -112,6 +116,7 @@ class RynCode:
         self._gclient_key = ""
         self.last_key = ""
         self._load()
+        self._ensure_level()
 
     # ---------- التخزين ----------
     def _load(self) -> None:
@@ -149,6 +154,29 @@ class RynCode:
 
     def _m(self, key: str) -> Dict[str, Any]:
         return self._state["models"].setdefault(key, {"used": 0, "tokens": 0, "until": 0.0, "reason": "", "fail": 0})
+
+    # ---------- مستوى التفكير ----------
+    def level(self) -> str:
+        lv = str(self._settings.get("level") or DEFAULT_LEVEL)
+        return lv if lv in dict(LEVELS) else DEFAULT_LEVEL
+
+    def _ensure_level(self) -> None:
+        """أول تشغيل: المستوى المتوسط، والنموذج المحلي يلي بيقابلو."""
+        with self._lock:
+            lv = self.level()
+            mid = ryn_local.levels().get(lv, "")
+            if mid and self._cand(mid) and (self._settings.get("selected") != mid or self._settings.get("mode") != "manual"):
+                self._settings.update({"level": lv, "selected": mid, "mode": "manual"})
+                self._write(self.settings_path, self._settings)
+
+    def set_level(self, level: str) -> bool:
+        if level not in dict(LEVELS):
+            return False
+        with self._lock:
+            self._settings["level"] = level
+            self._write(self.settings_path, self._settings)
+        self._ensure_level()
+        return True
 
     # ---------- الإعدادات (عدادات) ----------
     def get_settings(self) -> Dict[str, Any]:
@@ -506,6 +534,8 @@ class RynCode:
                 "last": last[1] if last else "",
                 "all_exhausted": bool(models) and not alive,
                 "mode": "manual" if manual else "auto", "selected": sel,
+                "level": self.level(),
+                "levels": [{"key": k, "label": lab, "model": ryn_local.levels().get(k, "")} for k, lab in LEVELS],
                 "models_dir": ryn_local.models_dir(ryn_local.load_registry()),
                 "models": models,
                 "missing_keys": sum(1 for c in cands if not self.has_key(c)),

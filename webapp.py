@@ -539,13 +539,6 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 .dquota-btn:hover{transform:translateY(-1.5px);background:linear-gradient(135deg,rgba(var(--acc-rgb),.35),rgba(var(--g-rgb),.25));box-shadow:0 0 22px rgba(var(--g-rgb),.45)}
 
 /* ===== Ryn code: الزر العائم + قائمة النماذج ===== */
-#rcFab{position:absolute;left:16px;bottom:calc(env(safe-area-inset-bottom,0px) + 136px);width:46px;height:46px;border-radius:50%;z-index:11;
- display:flex;align-items:center;justify-content:center;font-size:20px;cursor:pointer;background:var(--pop,#1e1f20);color:var(--g);
- border:1.5px solid rgba(var(--g-rgb),.6);box-shadow:0 4px 18px rgba(0,0,0,.45),0 0 14px rgba(var(--g-rgb),.25)}
-#rcFab[hidden]{display:none}
-#rcFab .dot{position:absolute;top:2px;right:2px;width:12px;height:12px;border-radius:50%;background:#34d399;border:2px solid var(--pop,#1e1f20)}
-#rcFab.warn .dot{background:#fbbf24}
-#rcFab.bad .dot{background:var(--red)}
 #rcPanel{position:fixed;inset:0;z-index:72;background:rgba(4,5,18,.62);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center}
 #rcPanel[hidden]{display:none}
 .rc-sheet{width:100%;max-width:560px;max-height:80vh;overflow-y:auto;background:var(--pop,#1e1f20);border:1px solid var(--line,rgba(255,255,255,.12));
@@ -570,11 +563,9 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 .rc-bar i.hot{background:#fbbf24}
 .rc-sub{font-size:10.5px;color:var(--sub);direction:rtl}
 .rc-foot,.rc-empty{display:block;font-size:11px;color:var(--sub);text-align:center;margin-top:6px}
-.rc-mode{display:flex;gap:8px;margin-bottom:10px}
 .rc-btn{flex:1;padding:8px 10px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.15));background:rgba(255,255,255,.05);color:var(--txt);font-size:13px;cursor:pointer;font-family:inherit}
 .rc-btn.on{background:rgba(var(--g-rgb),.22);border-color:rgba(var(--g-rgb),.7)}
 .rc-btn.sm{flex:none;padding:4px 10px;font-size:11px;margin-top:6px}
-.rc-pick{cursor:pointer}.rc-pick.sel{border-color:rgba(var(--g-rgb),.9)}
 .rc-set{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .rc-set label{font-size:13px;font-weight:700}
 .rc-set input,.rc-set select{padding:8px 10px;border-radius:10px;border:1px solid var(--line,rgba(255,255,255,.15));background:rgba(255,255,255,.05);color:var(--txt);font-size:13px;font-family:inherit}
@@ -622,8 +613,6 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 .sk-mb{padding:13px;border-radius:12px;border:1px solid var(--line,rgba(255,255,255,.12));background:rgba(255,255,255,.05);color:var(--txt);font-size:14px;font-weight:700;cursor:pointer}
 .sk-mb.bad{color:var(--red)}
 .sk-mb[hidden]{display:none}
-#rcFab{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
-#rcFab.dragging{cursor:grabbing;opacity:.9;box-shadow:0 8px 26px rgba(0,0,0,.55),0 0 18px rgba(var(--g-rgb),.4)}
 
 /* ===== نافذة حدود النماذج وفحص النظام (#quotaModal) ===== */
 #quotaModal,#agentModal{position:fixed;inset:0;background:rgba(4,5,18,.86);backdrop-filter:blur(7px);z-index:68;
@@ -1078,7 +1067,6 @@ footer.typing .cmp .vcbtn{display:none}
   padding:8px!important;box-shadow:0 18px 50px rgba(0,0,0,.7)}
 
 /* --- عناصر عائمة فوق الشريط الجديد --- */
-#app #rcFab{bottom:calc(env(safe-area-inset-bottom,0px) + 156px)}
 #app .tob{left:50%;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 156px);transform:translateX(-50%)}
 #app .tob.off{transform:translate(-50%,14px) scale(.9)}
 #app #chip{width:calc(100% - 24px);max-width:780px;margin:0 auto 8px;background:#1e1f20;border:0;border-radius:18px}
@@ -1179,7 +1167,6 @@ footer.typing .cmp .vcbtn{display:none}
   <button class="tob off" id="toBottom" aria-label="النزول لآخر رسالة" title="النزول لآخر رسالة">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
   </button>
-  <button id="rcFab" type="button" hidden aria-label="حالة نماذج Ryn code" title="Ryn code: الشغّال وحد الاستخدام">💻<i class="dot"></i></button>
   <div id="sheet" hidden role="listbox"></div>
 
   <div id="plusBack"></div>
@@ -1235,7 +1222,7 @@ footer.typing .cmp .vcbtn{display:none}
       <button id="memBtn" type="button" title="تخصيص: ذاكرة ومهارات Ryn code">🎛️ تخصيص <span id="memCnt">0</span></button>
       <button id="mEmo" type="button">💗 المشاعر: طافي</button>
     </div>
-    <div class="dsec">المحادثات</div>
+    <div class="dsec" id="dSec">المحادثات</div>
     <div id="dList"></div>
     <div class="dfoot" id="dFoot">محفوظة على هالجهاز (حتى 100 محادثة)</div>
     <div class="dbar">
@@ -1255,6 +1242,7 @@ footer.typing .cmp .vcbtn{display:none}
     <button id="mAdl">⬇️ تنزيل الكود تلقائياً: شغّال</button>
     <button id="mSfx">🔊 الأصوات المستقبلية: شغّالة</button>
     <button id="mAbout">ℹ️ عن __APP_NAME__</button>
+    <button id="mRc" type="button">💻 حالة وإعدادات Ryn code</button>
     <button id="mFile">📎 حذف الملف المرفق</button>
     <a href="https://www.instagram.com/haydar_xe/" target="_blank" rel="noopener noreferrer">📸 تواصل · إنستغرام @haydar_xe</a>
     <button id="mOut">🚪 تسجيل خروج</button>
@@ -1476,7 +1464,7 @@ footer.typing .cmp .vcbtn{display:none}
 </div>
 <div id="rcPanel" hidden>
   <div class="rc-sheet" role="dialog" aria-label="Ryn code">
-    <div class="rc-head"><b>💻 Ryn code · النماذج</b><button id="rcClose" type="button" aria-label="إغلاق">✕</button></div>
+    <div class="rc-head"><b>💻 Ryn code · الحالة والإعدادات</b><button id="rcClose" type="button" aria-label="إغلاق">✕</button></div>
     <div id="rcBody"><small class="rc-empty">⚡ جاري جلب الحالة...</small></div>
   </div>
 </div>
@@ -1777,11 +1765,15 @@ function loadStore(){
 }
 const curChat=()=>store.chats.find(c=>c.id===store.cur);
 const M=()=>curChat().msgs;
+function chatMode(c){return c&&c.mode==='code'?'code':'chat'}
+function modeOf(id){return id==='code'?'code':'chat'}
+function curMode(){return modeOf(current)}
 function saveStore(){
-  let chats=store.chats.slice(0,MAX_CHATS).map(c=>({id:c.id,title:c.title,ts:c.ts,
+  const cc=store.chats.find(c=>c.id===store.cur);store.last=store.last||{};if(cc)store.last[chatMode(cc)]=cc.id;
+  let chats=store.chats.slice(0,MAX_CHATS).map(c=>({id:c.id,title:c.title,ts:c.ts,mode:c.mode==='code'?'code':undefined,
     cmem:Array.isArray(c.cmem)?c.cmem.slice(0,60):undefined,msgs:c.msgs.slice(-80).map(m=>({role:m.role,text:String(m.text).slice(0,40000),note:m.note,err:m.err,file:m.file,dfile:m.dfile,dfiles:m.dfiles,img:(m.img&&m.img.length<150000)?m.img:undefined}))}));
   for(;;){
-    try{localStorage.setItem(LS,JSON.stringify({cur:store.cur,chats}));return}
+    try{localStorage.setItem(LS,JSON.stringify({cur:store.cur,last:store.last,chats}));return}
     // ما في مساحة: بينزّل الأقدم مرة واحدة (عشان ما تتجمّد الواجهة مع 100 محادثة)
     catch(e){if(chats.length<=2)return;const k=chats.length>12?Math.max(1,Math.ceil(chats.length*.15)):1;chats.splice(chats.length-k,k)}
   }
@@ -2477,15 +2469,28 @@ function newChat(silent){
   const c=curChat&&store.cur?curChat():null;
   if(c&&!c.msgs.length&&!silent){closeDrawer();return}
   const n={id:uid(),title:'محادثة جديدة',ts:Date.now(),msgs:[]};
+  if(curMode()==='code')n.mode='code';   /* محادثات Ryn code منفصلة عن باقي النماذج */
   store.chats.unshift(n);store.cur=n.id;
   if(!silent){saveStore();render();drawDrawer();closeDrawer();clearFile();try{updateMemUI()}catch(e){}say('محادثة جديدة، تفضّل 🙂')}
 }
 function switchChat(id){store.cur=id;saveStore();render();drawDrawer();closeDrawer();clearFile();try{updateMemUI()}catch(e){}}
 function delChat(id){
   store.chats=store.chats.filter(c=>c.id!==id);
-  if(!store.chats.length)newChat(true);
-  if(!store.chats.find(c=>c.id===store.cur))store.cur=store.chats[0].id;
+  if(!store.chats.find(c=>c.id===store.cur)){
+    const same=store.chats.find(c=>chatMode(c)===curMode());
+    if(same)store.cur=same.id;else newChat(true);
+  }
   saveStore();render();drawDrawer();try{updateMemUI()}catch(e){}
+}
+/* بدّل لمحادثة تابعة للنمط (محادثة / Ryn code): آخر وحدة استعملتها، وإلا بتنعمل وحدة جديدة */
+function enterMode(mode){
+  const c=store.cur?curChat():null;
+  if(c&&chatMode(c)===mode)return false;
+  const last=(store.last||{})[mode];
+  let t=store.chats.find(x=>x.id===last&&chatMode(x)===mode)||store.chats.find(x=>chatMode(x)===mode);
+  if(!t){t={id:uid(),title:'محادثة جديدة',ts:Date.now(),msgs:[]};if(mode==='code')t.mode='code';store.chats.unshift(t)}
+  store.cur=t.id;saveStore();render();drawDrawer();clearFile();try{updateMemUI()}catch(e){}
+  return true;
 }
 function ago(ts){const s=(Date.now()-ts)/1000;if(s<60)return 'الآن';if(s<3600)return 'قبل '+Math.floor(s/60)+' د';if(s<86400)return 'قبل '+Math.floor(s/3600)+' س';return 'قبل '+Math.floor(s/86400)+' يوم'}
 /* ===== إضافة: بحث بالمحادثات (العنوان + نص الرسائل) ===== */
@@ -2507,12 +2512,14 @@ function chatSnip(c,q){
   return '';
 }
 function visibleChats(){
-  const q=chatQ.trim().toLowerCase();
-  if(!q)return store.chats;
-  return store.chats.filter(c=>c.title.toLowerCase().includes(q)||c.msgs.some(m=>chatHit(m,q)));
+  const q=chatQ.trim().toLowerCase(),mode=curMode();
+  const base=store.chats.filter(c=>chatMode(c)===mode);
+  if(!q)return base;
+  return base.filter(c=>c.title.toLowerCase().includes(q)||c.msgs.some(m=>chatHit(m,q)));
 }
 function drawDrawer(){
   const q=chatQ.trim().toLowerCase(),list=visibleChats();
+  const sec=$('#dSec');if(sec){const t=curMode()==='code'?'محادثات Ryn code':'المحادثات';if(sec.textContent!==t)sec.textContent=t}
   $('#dCnt').textContent=list.length;
   $('#dList').innerHTML=list.length?list.map(c=>'<div class="ci'+(c.id===store.cur?' on':'')+'" data-id="'+c.id+'"><div class="t"><b>'+hl(c.title,q)+'</b><small>'+ago(c.ts)+' · '+c.msgs.filter(m=>m.role!=='sys').length+' رسالة</small>'+(q?'<small class="sn">'+esc(chatSnip(c,q))+'</small>':'')+'</div><button data-del="'+c.id+'" aria-label="حذف">🗑️</button></div>').join(''):'<div class="dempty">ما في محادثة بهذا البحث 🔍<br>جرّب كلمة تانية</div>';
 }
@@ -2978,15 +2985,21 @@ document.addEventListener('click',e=>{
 $('#mFile').onclick=clearFile;
 $('#mOut').onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch(e){}showLogin()};
 
-/* قائمة النماذج: بتنفتح من اسم الموديل فوق (متل Gemini) */
+/* قائمة النماذج: بتنفتح من اسم الموديل فوق (أسماء بس). بوضع "مهمة" بتصير مستويات التفكير */
 function closeSheet(){$('#sheet').hidden=true;$('#mname').setAttribute('aria-expanded','false')}
 function openSheet(){
   closePlus();
-  $('#sheet').innerHTML=models.map(o=>'<button type="button" role="option" class="'+(o.id===current?'on':'')+'" data-m="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.desc?'<small>'+esc(o.desc)+'</small>':'')+'</button>').join('');
+  const rows=current===CODE_ID
+    ?codeLevels.map(l=>'<button type="button" role="option" class="'+(l.key===codeLevel?'on':'')+'" data-lv="'+esc(l.key)+'"><b>تفكير '+esc(l.label)+'</b></button>')
+    :models.filter(o=>o.id!==CODE_ID).map(o=>'<button type="button" role="option" class="'+(o.id===current?'on':'')+'" data-m="'+esc(o.id)+'"><b>'+esc(o.label)+'</b></button>');
+  $('#sheet').innerHTML=rows.join('');
   $('#sheet').hidden=false;$('#mname').setAttribute('aria-expanded','true');
 }
 $('#mname').onclick=e=>{e.stopPropagation();$('#sheet').hidden?openSheet():closeSheet()};
-$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();closeSheet();setModel(b.dataset.m)});
+$('#sheet').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;e.stopPropagation();closeSheet();
+  if(b.dataset.lv)setCodeLevel(b.dataset.lv);else if(b.dataset.m)setModel(b.dataset.m);
+});
 
 /* ورقة "+": صور / كاميرا / ملفات + أدوات Ryn */
 function openPlus(){closeSheet();$('#rowImg').hidden=!models.some(o=>o.id==='img:flux');$('#plusBack').classList.add('on');$('#plusSheet').classList.add('open');$('#plus').setAttribute('aria-expanded','true')}
@@ -3008,15 +3021,31 @@ $('#vcBtn').onclick=()=>startLiveVoiceChat('gemini');
 
 /* شريحتا "محادثة" و"مهمة": مهمة = Ryn code */
 const CODE_ID='code';
+/* مستويات تفكير Ryn code: منخفض/متوسط/قوي (كل مستوى بيشغّل نموذج محلي، وGemini تلقائي للإنترنت) */
+let codeLevels=[{key:'low',label:'منخفض'},{key:'medium',label:'متوسط'},{key:'high',label:'قوي'}],codeLevel='medium',codeLoaded=false;
+try{codeLevel=localStorage.getItem('ryn_code_level')||'medium'}catch(e){}
+function levelLabel(k){const l=codeLevels.find(x=>x.key===k);return l?l.label:k}
+async function loadCodeLevels(){
+  try{const r=await api('/api/ryn-code/status');if(!r.ok)return;const d=await r.json();rcData=d;
+    if(Array.isArray(d.levels)&&d.levels.length)codeLevels=d.levels;
+    if(d.level)codeLevel=d.level;codeLoaded=true;syncModeUi()}catch(e){}
+}
+async function setCodeLevel(k){
+  try{const r=await api('/api/ryn-code/select',{method:'POST',body:JSON.stringify({level:k})});
+    if(!r.ok)return;const d=await r.json();rcData=d;codeLevel=d.level||k;
+    try{localStorage.setItem('ryn_code_level',codeLevel)}catch(e){}
+    syncModeUi();say('تمام! صار التفكير '+levelLabel(codeLevel));
+  }catch(e){}
+}
 let lastChatModel='gemini';try{lastChatModel=localStorage.getItem('ryn_last_chat_model')||'gemini'}catch(e){}
 function syncModeUi(){
   const task=current===CODE_ID;
   if(!task){lastChatModel=current;try{localStorage.setItem('ryn_last_chat_model',current)}catch(e){}}
-  $('#mname').textContent=label(current);
+  $('#mname').textContent=task?('Ryn code · تفكير '+levelLabel(codeLevel)):label(current);
   $('#modeTask').hidden=!models.some(o=>o.id===CODE_ID);
   $('#modeChat').classList.toggle('on',!task);$('#modeChat').setAttribute('aria-selected',task?'false':'true');
   $('#modeTask').classList.toggle('on',task);$('#modeTask').setAttribute('aria-selected',task?'true':'false');
-  try{updateRcFab()}catch(e){}
+  if(task&&!codeLoaded)loadCodeLevels();
 }
 $('#modeChat').onclick=()=>{if(current===CODE_ID)setModel(models.some(o=>o.id===lastChatModel)?lastChatModel:'gemini')};
 $('#modeTask').onclick=()=>{if(current!==CODE_ID&&models.some(o=>o.id===CODE_ID))setModel(CODE_ID)};
@@ -3028,7 +3057,7 @@ async function setModel(id){
   try{
     const r=await api('/api/model',{method:'POST',body:JSON.stringify({id})});const d=await r.json();
     if(!r.ok){toast(d.error||'ما انبدّل');loadModels();return}
-    current=id;syncModeUi();setPh();applyFx(id);
+    current=id;enterMode(modeOf(id));syncModeUi();setPh();applyFx(id);
     sfx.switchModel();setBot('happy',1200);say('تمام! صرت '+label(id));
   }catch(x){}
 }
@@ -3036,7 +3065,7 @@ async function loadModels(){
   try{
     const d=await (await api('/api/models')).json();
     models=d.options;current=d.current;hasGroq=!!d.groq;codeAuto=false;
-    syncModeUi();setPh();applyFx(current);
+    enterMode(modeOf(current));syncModeUi();setPh();applyFx(current);
     if(d.file)showChip(d.file,!!d.file_image);
   }catch(e){}
 }
@@ -3174,54 +3203,44 @@ if($('#quotaClose'))$('#quotaClose').onclick=()=>{$('#quotaModal').hidden=true};
 if($('#quotaModal'))$('#quotaModal').onclick=e=>{if(e.target===$('#quotaModal'))$('#quotaModal').hidden=true};
 
 /* ===== Ryn code: الزر العائم + قائمة النماذج من الأقوى للأضعف مع حد الاستخدام ===== */
-var rcTimer=null,rcData=null,rcFast=null;
+var rcData=null,rcFast=null;
 function rcIn(sec){sec=Math.max(0,Math.floor(sec||0));const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60);return h>0?(h+'س '+m+'د'):(m>0?(m+'د'):(sec+'ث'))}
-function rcDot(d){
-  const fab=$('#rcFab');if(!fab)return;
-  fab.classList.remove('warn','bad');
-  if(!d||!d.models||!d.models.length||d.all_exhausted){fab.classList.add('bad');return}
-  const act=d.models.find(m=>m.key===d.active);
-  if(act&&act.pct>=85)fab.classList.add('warn');
-}
 async function rcLoad(){
-  try{const r=await api('/api/ryn-code/status');if(!r.ok)return null;rcData=await r.json();rcDot(rcData);if(!$('#rcPanel').hidden)rcPaint(rcData);return rcData}catch(e){return null}
+  try{const r=await api('/api/ryn-code/status');if(!r.ok)return null;rcData=await r.json();if(!$('#rcPanel').hidden)rcPaint(rcData);return rcData}catch(e){return null}
 }
 function rcPaint(d){
   const box=$('#rcBody');if(!box)return;
   if(rcView==='settings'){return}
   if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك: <b>'+esc((d&&d.models_dir)||'')+'</b> أو ضيف مفتاح Gemini من ⚙️ عدادات.</small><div class="rc-foot"><button class="rc-btn" data-rc="settings" type="button">⚙️ عدادات</button></div>';return}
-  const manual=d.mode==='manual';
-  let h='<div class="rc-mode"><button class="rc-btn'+(manual?'':' on')+'" data-rc="auto" type="button">🔄 تلقائي</button><button class="rc-btn'+(manual?' on':'')+'" data-rc="manual" type="button">👆 يدوي</button></div>';
+  const lv=(d.levels||[]).find(x=>x.key===d.level);
+  let h='';
   if(d.all_exhausted)h+='<div class="rc-act bad">⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini.</div>';
-  else h+='<div class="rc-act">⚡ الشغّال هلق: <b>'+esc(d.active_label)+'</b>'+(d.last&&d.last!==d.active_label?'<small>آخر نموذج جاوب: '+esc(d.last)+'</small>':'')+'<small>'+(manual?'اضغط على أي نموذج لتختاره. Gemini بيتدخّل لحاله للبحث أو إذا فشل المحلي.':'Ryn بيختار لحاله، والبحث والروابط على Gemini.')+'</small></div>';
+  else h+='<div class="rc-act">🧠 مستوى التفكير الحالي: <b>'+esc(lv?lv.label:'')+'</b><small>Gemini بيتدخّل لحاله للبحث على الإنترنت أو إذا فشل النموذج المحلي.</small></div>';
   h+=d.models.map(m=>{
     const cls=m.state==='ok'?'ok':(m.state==='cooldown'?'warn':'bad');
     const act=(m.key===d.active)?' act':'';
     const hot=(m.state==='ok'&&m.pct>=85)?'hot':'';
     const local=m.kind==='local';
-    const sub=m.state==='ok'?(local?('محلي · بلا حدود'+(m.run_mode==='stream'?' · ⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)':(m.run_mode==='ram'?' · كله بالرام':''))+(m.loaded?' · محمّل':'')+(m.speed?(' · '+m.speed+' توكن/ث'):'')+(m.load_s?(' · تحميل '+m.load_s+'ث'):'')):(m.used+' / '+m.limit+' طلب اليوم')):(m.state_label+(m.resets_in?' · بيرجع بعد '+rcIn(m.resets_in):''));
-    return '<div class="rc-item rc-pick'+act+(m.selected&&manual?' sel':'')+'" data-key="'+esc(m.key)+'"><div class="rc-row"><span class="rc-n">'+(local?'💾':'🌐')+'</span><b>'+esc(m.label)+'</b><small>'+esc(m.provider)+(m.role==='code'?' · كود':(m.role==='chat'?' · محادثة':''))+'</small>'+
+    const sub=m.state==='ok'?(local?('محلي · بلا حدود'+(m.run_mode==='stream'?' · ⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)':(m.run_mode==='ram'?' · كله بالرام':''))+(m.loaded?' · محمّل':'')+(m.speed?(' · '+m.speed+' توكن/ث'):'')+(m.load_s?(' · تحميل '+m.load_s+'ث'):'')):(m.used+' / '+m.limit+' طلب اليوم')):(m.resets_in?('بيرجع بعد '+rcIn(m.resets_in)):'');
+    return '<div class="rc-item'+act+'"><div class="rc-row"><span class="rc-n">'+(local?'💾':'🌐')+'</span><b>'+esc(m.label)+'</b><small>'+esc(m.provider)+(m.role==='code'?' · كود':(m.role==='chat'?' · محادثة':''))+'</small>'+
       '<span class="rc-st '+cls+'">'+esc(m.state_label)+'</span></div>'+
       (local?'':'<div class="rc-bar"><i class="'+hot+'" style="width:'+Math.min(100,m.pct||0)+'%"></i></div>')+
-      '<div class="rc-sub">'+esc(sub)+'</div></div>';
+      (sub?'<div class="rc-sub">'+esc(sub)+'</div>':'')+'</div>';
   }).join('');
   h+='<div class="rc-foot"><button class="rc-btn" data-rc="settings" type="button">⚙️ عدادات</button></div><div class="rc-foot">'+esc(d.note||'')+'</div>';
   box.innerHTML=h;
 }
 let rcView='';
-async function rcSelect(mode,key){
-  try{const r=await api('/api/ryn-code/select',{method:'POST',body:JSON.stringify({mode:mode,selected:key})});if(r.ok){rcData=await r.json();rcDot(rcData);rcPaint(rcData)}}catch(e){}
-}
 async function rcSettings(){
   rcView='settings';const box=$('#rcBody');if(!box)return;
   box.innerHTML='<small class="rc-empty">⚡ جاري التحميل...</small>';
   let d=null;try{const r=await api('/api/ryn-code/settings');if(r.ok)d=await r.json()}catch(e){}
   if(!d){box.innerHTML='<small class="rc-empty">تعذّر جلب العدادات</small>';return}
   const s=d.settings||{};
-  let h='<div class="rc-set"><label>🔑 مفتاح Gemini (للبحث)</label><input id="rcKey" type="password" autocomplete="off" placeholder="'+(s.gemini_key_set?('محفوظ '+esc(s.gemini_key_masked||'')+' — اكتب مفتاح جديد لتغييره'):'الصق المفتاح هون')+'"><button class="rc-btn" data-rc="savekey" type="button">حفظ المفتاح</button>'+
+  let h='<div class="rc-set"><label>🔑 مفتاح Gemini (للبحث)</label><input id="rcKey" type="password" autocomplete="off" placeholder="'+(s.gemini_key_set?(rynFull('محفوظ')+' '+esc(s.gemini_key_masked||'')+' — '+rynFull('اكتب مفتاح جديد لتغييره')):rynFull('الصق المفتاح هون'))+'"><button class="rc-btn" data-rc="savekey" type="button">حفظ المفتاح</button>'+
     (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات السيرفر.</small>':'')+'</div>';
   h+='<div class="rc-set"><label>💾 النماذج المحلية</label>'+((d.local||[]).map(m=>'<div class="rc-item"><div class="rc-row"><b>'+esc(m.label)+'</b><small>'+esc(m.file)+'</small><span class="rc-st '+(m.found?'ok':'bad')+'">'+(m.found?'موجود':'الملف ناقص')+'</span></div>'+(m.auto?'<small>مكتشف تلقائياً من المجلد</small>':'<button class="rc-btn sm" data-rc="rm" data-id="'+esc(m.id)+'" type="button">حذف من القائمة</button>')+'</div>').join('')||'<small class="rc-empty">ما في نماذج مسجّلة</small>')+'</div>';
-  h+='<div class="rc-set"><label>➕ ضيف نموذج محلي</label><input id="rcNName" placeholder="الاسم (مثال: Qwen 7B)"><input id="rcNFile" placeholder="اسم ملف GGUF بمجلد models"><select id="rcNRole"><option value="code">كود</option><option value="chat">محادثة</option></select><input id="rcNCtx" type="number" value="4096" placeholder="ctx"><button class="rc-btn" data-rc="addm" type="button">إضافة</button></div>';
+  h+='<div class="rc-set"><label>➕ ضيف نموذج محلي</label><input id="rcNName" placeholder="الاسم (مثال: Qwen 7B)"><input id="rcNFile" placeholder="اسم ملف GGUF بمجلد النماذج"><select id="rcNRole"><option value="code">كود</option><option value="chat">محادثة</option></select><input id="rcNCtx" type="number" value="4096" placeholder="ctx"><button class="rc-btn" data-rc="addm" type="button">إضافة</button></div>';
   h+='<div class="rc-set"><label>📁 مجلد النماذج على جهازك</label><input id="rcDir" value="'+esc(s.models_dir||'')+'"><button class="rc-btn" data-rc="savedir" type="button">حفظ المجلد</button><small>انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم.</small></div><div class="rc-foot">llama-server: '+esc(s.llama_server||'مو موجود ❌')+'</div><div class="rc-foot"><button class="rc-btn" data-rc="back" type="button">⬅️ رجوع</button></div>';
   box.innerHTML=h;
 }
@@ -3231,8 +3250,6 @@ document.addEventListener('click',async e=>{
   const btn=e.target.closest('[data-rc]');
   if(btn){
     const a=btn.dataset.rc;
-    if(a==='auto')return rcSelect('auto',rcData&&rcData.selected||'');
-    if(a==='manual')return rcSelect('manual',(rcData&&(rcData.selected||rcData.active))||'');
     if(a==='settings')return rcSettings();
     if(a==='back'){rcView='';await rcLoad();return rcPaint(rcData)}
     if(a==='savekey'){const v=($('#rcKey').value||'').trim();if(!v)return;if(await rcPost({gemini_api_key:v})){$('#rcKey').value='';rcSettings();rcLoad()}return}
@@ -3246,9 +3263,8 @@ document.addEventListener('click',async e=>{
       if(await rcPost({add_model:{id:id,label:name,file:file,role:$('#rcNRole').value,ctx:parseInt($('#rcNCtx').value||'4096',10),tier:3}})){rcSettings();rcLoad()}
       return}
   }
-  const it=e.target.closest('.rc-pick');
-  if(it&&rcView!=='settings')rcSelect('manual',it.dataset.key);
 });
+$('#mRc').onclick=()=>{$('#menu').hidden=true;closeDrawer();openRcPanel()};
 async function openRcPanel(){
   $('#rcPanel').hidden=false;rcView='';
   if(rcData)rcPaint(rcData);
@@ -3256,56 +3272,6 @@ async function openRcPanel(){
   if(rcFast)clearInterval(rcFast);
   rcFast=setInterval(()=>{if($('#rcPanel').hidden){clearInterval(rcFast);rcFast=null}else rcLoad()},8000);
 }
-function updateRcFab(){
-  const fab=$('#rcFab');if(!fab)return;
-  const on=(current==='code');
-  fab.hidden=!on;
-  if(on)rcRestorePos();
-  if(rcTimer){clearInterval(rcTimer);rcTimer=null}
-  if(on){rcLoad();rcTimer=setInterval(()=>{if(!document.hidden)rcLoad()},45000)}
-  else{const p=$('#rcPanel');if(p)p.hidden=true}
-}
-/* سحب وإفلات الزر العائم: بيتذكّر مكانو، والضغطة العادية بتفتح القائمة */
-function rcPlace(fx,fy){
-  const fab=$('#rcFab'),h=fab&&fab.offsetParent;if(!fab||!h)return;
-  const W=h.clientWidth,H=h.clientHeight,w=fab.offsetWidth||46,hh=fab.offsetHeight||46;
-  fab.style.left=Math.min(Math.max(0,fx*W),Math.max(0,W-w))+'px';
-  fab.style.top=Math.min(Math.max(0,fy*H),Math.max(0,H-hh))+'px';
-  fab.style.bottom='auto';fab.style.right='auto';
-}
-function rcRestorePos(){try{const p=JSON.parse(localStorage.getItem('ryn_rc_pos')||'null');if(p&&typeof p.x==='number'&&typeof p.y==='number')rcPlace(p.x,p.y)}catch(e){}}
-(function(){
-  const fab=$('#rcFab');if(!fab)return;
-  let drag=null;
-  fab.addEventListener('pointerdown',e=>{
-    const h=fab.offsetParent;if(!h)return;
-    const hr=h.getBoundingClientRect(),r=fab.getBoundingClientRect();
-    drag={sx:e.clientX,sy:e.clientY,ox:r.left-hr.left,oy:r.top-hr.top,moved:false,id:e.pointerId};
-    try{fab.setPointerCapture(e.pointerId)}catch(_){}
-  });
-  fab.addEventListener('pointermove',e=>{
-    if(!drag)return;
-    const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
-    if(!drag.moved&&Math.hypot(dx,dy)<7)return;
-    drag.moved=true;fab.classList.add('dragging');
-    const h=fab.offsetParent,W=h.clientWidth,H=h.clientHeight,w=fab.offsetWidth,hh=fab.offsetHeight;
-    fab.style.left=Math.min(Math.max(0,drag.ox+dx),Math.max(0,W-w))+'px';
-    fab.style.top=Math.min(Math.max(0,drag.oy+dy),Math.max(0,H-hh))+'px';
-    fab.style.bottom='auto';fab.style.right='auto';
-    e.preventDefault();
-  });
-  fab.addEventListener('pointerup',e=>{
-    if(!drag)return;const d=drag;drag=null;fab.classList.remove('dragging');
-    try{fab.releasePointerCapture(d.id)}catch(_){}
-    if(d.moved){
-      const h=fab.offsetParent;
-      try{localStorage.setItem('ryn_rc_pos',JSON.stringify({x:parseFloat(fab.style.left)/h.clientWidth,y:parseFloat(fab.style.top)/h.clientHeight}))}catch(_){}
-    }else openRcPanel();
-  });
-  fab.addEventListener('pointercancel',()=>{drag=null;fab.classList.remove('dragging')});
-  fab.addEventListener('click',e=>e.stopPropagation());
-  window.addEventListener('resize',()=>{if(!fab.hidden)rcRestorePos()});
-})();
 /* ===== مهارات Ryn code (تخصيص بشكل Gemini): نشطة + مقترحة + إضافة بالكتابة أو برفع ملف ===== */
 var rynSkillIds=[],rynSkillCatalog=null,rynCustom=[],skEditId=null,skMenuId=null;
 const SK_MAX_TEXT=8000,SK_MAX_ACTIVE_CUSTOM=5,SK_MAX_CUSTOM=30;
@@ -3489,6 +3455,9 @@ Object.assign(rynUiText,{
  'RYN Visual Brain: أنشئ صورة أو ارفع صورة وعدّلها (خلفية، إضاءة، ملابس، حذف عنصر، ترميم)...':['RYN Visual Brain: create an image or upload one and edit it (background, lighting, clothes, remove an object, restore)...','RYN Visual Brain: أنشئ صورة أو ارفع صورة وعدّلها (خلفية، إضاءة، ملابس، حذف عنصر، ترميم)...']
 });
 Object.assign(rynUiText,{"Ryn code: الشغّال وحد الاستخدام": ["Ryn code: active model and usage limit", "Ryn code: الشغّال وحد الاستخدام"], "حالة نماذج Ryn code": ["Ryn code model status", "حالة نماذج Ryn code"], "تخصيص: ذاكرة ومهارات Ryn code": ["Customize: memory and Ryn code skills", "تخصيص: ذاكرة ومهارات Ryn code"], "غير مفعّل": ["Not enabled", "غير مفعّل"], "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة": ["Local models on your device + Gemini for search · switches automatically when needed", "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة"], ": نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار.": [": local models on your device (once you add their files) and Gemini for web search and hard cases; switching is automatic when needed, and a floating button shows the active one and lets you choose.", ": نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار."], "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub": ["Smart auto · full chat with images, files and GitHub", "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub"], "بمفتاح Gemini على Render · أقوى نموذج في الجيل الرابع للبرمجة والاستنتاج (1M)": ["Uses the Gemini key on Render · strongest 4th-generation model for coding and reasoning (1M)", "بمفتاح Gemini على Render · أقوى نموذج في الجيل الرابع للبرمجة والاستنتاج (1M)"], "بمفتاح Gemini على Render · الجيل الرابع للاستنتاج وسياق 1M": ["Uses the Gemini key on Render · 4th generation for reasoning with a 1M context", "بمفتاح Gemini على Render · الجيل الرابع للاستنتاج وسياق 1M"], "بمفتاح Gemini على Render · الجيل الرابع سريع وقوي للهندسة والعلوم (1M)": ["Uses the Gemini key on Render · fast and strong 4th generation for engineering and science (1M)", "بمفتاح Gemini على Render · الجيل الرابع سريع وقوي للهندسة والعلوم (1M)"], "بمفتاح Gemini على Render · الجيل الرابع السريع للشغل اليومي والبرمجة (1M)": ["Uses the Gemini key on Render · fast 4th generation for everyday work and coding (1M)", "بمفتاح Gemini على Render · الجيل الرابع السريع للشغل اليومي والبرمجة (1M)"], "بمفتاح Gemini على Render · الأحدث للهندسة البرمجية والمشاريع": ["Uses the Gemini key on Render · the latest for software engineering and projects", "بمفتاح Gemini على Render · الأحدث للهندسة البرمجية والمشاريع"], "🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط": ["🟢 Memory is on and stored on your device only", "🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط"], "التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: ": ["Storage: your device only (never saved on the server) · Size: ", "التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: "], "🗂️ ذاكرة هالمحادثة فقط": ["🗂️ This chat’s memory only", "🗂️ ذاكرة هالمحادثة فقط"], "هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية.": ["These facts are saved with this chat only, deleted with it, and never appear in other chats.", "هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية."], "ما في ذكريات بهالمحادثة بعد.": ["No memories in this chat yet.", "ما في ذكريات بهالمحادثة بعد."], "«تذكّر...» بالشات بتنحفظ:": ["When you say “remember…” in chat, save it:", "«تذكّر...» بالشات بتنحفظ:"], "بهالمحادثة فقط": ["In this chat only", "بهالمحادثة فقط"], "بكل المحادثات": ["In all chats", "بكل المحادثات"], "📌 ذكريات عامة (بكل المحادثات)": ["📌 General memories (in all chats)", "📌 ذكريات عامة (بكل المحادثات)"], "معلومة بتخص هالمحادثة بس...": ["A fact about this chat only...", "معلومة بتخص هالمحادثة بس..."], "انقلها للذاكرة العامة": ["Move to general memory", "انقلها للذاكرة العامة"], "حذف من هالمحادثة": ["Delete from this chat", "حذف من هالمحادثة"], "انضافت لذاكرة هالمحادثة 🗂️": ["Added to this chat’s memory 🗂️", "انضافت لذاكرة هالمحادثة 🗂️"], "🗂️ حفظتها بذاكرة هالمحادثة": ["🗂️ Saved to this chat’s memory", "🗂️ حفظتها بذاكرة هالمحادثة"], "🧠 حفظتها بالذاكرة العامة": ["🧠 Saved to general memory", "🧠 حفظتها بالذاكرة العامة"], "عندي هالمعلومة من قبل 🧠": ["I already have this fact 🧠", "عندي هالمعلومة من قبل 🧠"], "انتقلت للذاكرة العامة 🧠": ["Moved to general memory 🧠", "انتقلت للذاكرة العامة 🧠"], "🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة": ["🗂️ New fact saved to this chat’s memory", "🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة"], "بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف.": ["Works only when you choose Ryn code. Enable a ready-made skill, or add your own by typing it or uploading a file.", "بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف."], "نشطة (": ["Active (", "نشطة ("], "مقترحة (": ["Suggested (", "مقترحة ("], "ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك.": ["No active skills. Enable one of the suggestions or add your own.", "ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك."], "مراجعة الكود": ["Code review", "مراجعة الكود"], "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب": ["Checks bugs, edge cases and security before answering", "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب"], "كتابة اختبارات": ["Write tests", "كتابة اختبارات"], "يكتب اختبارات للكود اللي بيطلّعو": ["Writes tests for the code it produces", "يكتب اختبارات للكود اللي بيطلّعو"], "شرح مبسّط": ["Simple explanation", "شرح مبسّط"], "شرح قصير بعد الكود بالعربي البسيط": ["A short explanation after the code in plain Arabic", "شرح قصير بعد الكود بالعربي البسيط"], "أمان أولاً": ["Security first", "أمان أولاً"], "يتجنب الثغرات ويتحقق من المدخلات": ["Avoids vulnerabilities and validates inputs", "يتجنب الثغرات ويتحقق من المدخلات"], "تحسين الأداء": ["Performance tuning", "تحسين الأداء"], "يهتم بالسرعة والتعقيد ويذكر المقايضات": ["Cares about speed and complexity and mentions trade-offs", "يهتم بالسرعة والتعقيد ويذكر المقايضات"], "كود كامل": ["Complete code", "كود كامل"], "ملفات كاملة جاهزة للتشغيل بدون اختصار": ["Complete, ready-to-run files with no shortcuts", "ملفات كاملة جاهزة للتشغيل بدون اختصار"], "خطة أولاً": ["Plan first", "خطة أولاً"], "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ": ["For big tasks it gives a short plan before executing", "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ"], "تعديل بأقل تغيير": ["Minimal changes", "تعديل بأقل تغيير"], "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي": ["When fixing, it changes only what is needed and does not rewrite the rest", "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي"], "إضافة مهارة": ["Add skill", "إضافة مهارة"], "تفعيل": ["Enable", "تفعيل"], "🎨 RYN Visual Brain (توليد وتعديل صور)": ["🎨 RYN Visual Brain (image generation and editing)", "🎨 RYN Visual Brain (توليد وتعديل صور)"]});
+Object.assign(rynUiText,{"تفكير منخفض": ["Low thinking", "تفكير منخفض"], "تفكير متوسط": ["Medium thinking", "تفكير متوسط"], "تفكير قوي": ["Strong thinking", "تفكير قوي"], "منخفض": ["Low", "منخفض"], "متوسط": ["Medium", "متوسط"], "قوي": ["Strong", "قوي"], "محادثات Ryn code": ["Ryn code chats", "محادثات Ryn code"], "تمام! صار التفكير ": ["Done! Thinking is now ", "تمام! صار التفكير "], "💻 حالة وإعدادات Ryn code": ["💻 Ryn code status and settings", "💻 حالة وإعدادات Ryn code"], "💻 Ryn code · الحالة والإعدادات": ["💻 Ryn code · Status and settings", "💻 Ryn code · الحالة والإعدادات"], "🧠 مستوى التفكير الحالي:": ["🧠 Current thinking level:", "🧠 مستوى التفكير الحالي:"], "Gemini بيتدخّل لحاله للبحث على الإنترنت أو إذا فشل النموذج المحلي.": ["Gemini steps in by itself for web search or when the local model fails.", "Gemini بيتدخّل لحاله للبحث على الإنترنت أو إذا فشل النموذج المحلي."], "Ryn code · تفكير ": ["Ryn code · ", "Ryn code · تفكير "]});
+Object.assign(rynUiText,{"⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini.": ["⛔ No model is working right now. Check the model files or the Gemini key.", "⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini."], "محلي · كود": ["Local · code", "محلي · كود"], "محلي · محادثة": ["Local · chat", "محلي · محادثة"], "محلي": ["Local", "محلي"], "شغّال": ["Working", "شغّال"], "خلص الحد": ["Limit reached", "خلص الحد"], "مضغوط مؤقتاً": ["Temporarily busy", "مضغوط مؤقتاً"], "المفتاح مرفوض": ["Key rejected", "المفتاح مرفوض"], "غير متاح حالياً": ["Currently unavailable", "غير متاح حالياً"], "تعطّل مؤقتاً": ["Temporarily down", "تعطّل مؤقتاً"], "ملف النموذج مو موجود": ["Model file not found", "ملف النموذج مو موجود"], "llama-server مو موجود": ["llama-server not found", "llama-server مو موجود"], "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google.": ["Local models have no limits. The Gemini counter is an estimate; the real limit is set by Google.", "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google."], "محلي · بلا حدود": ["Local · unlimited", "محلي · بلا حدود"], "كله بالرام": ["all in RAM", "كله بالرام"], "محمّل": ["loaded", "محمّل"], "توكن/ث": ["tokens/s", "توكن/ث"], "تحميل": ["load", "تحميل"], "⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)": ["⚠️ bigger than RAM: read from disk (slow)", "⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)"], "طلب اليوم": ["requests today", "طلب اليوم"], "بيرجع بعد": ["returns in", "بيرجع بعد"], "ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك:": ["No models yet. Move your GGUF files to this folder on your device:", "ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك:"], "أو ضيف مفتاح Gemini من ⚙️ عدادات.": ["or add a Gemini key from ⚙️ Settings.", "أو ضيف مفتاح Gemini من ⚙️ عدادات."], "⚙️ عدادات": ["⚙️ Settings", "⚙️ عدادات"], "🔑 مفتاح Gemini (للبحث)": ["🔑 Gemini key (for web search)", "🔑 مفتاح Gemini (للبحث)"], "حفظ المفتاح": ["Save key", "حفظ المفتاح"], "اكتب مفتاح جديد لتغييره": ["type a new key to change it", "اكتب مفتاح جديد لتغييره"], "الصق المفتاح هون": ["Paste the key here", "الصق المفتاح هون"], "المفتاح الحالي جاي من إعدادات السيرفر.": ["The current key comes from the server settings.", "المفتاح الحالي جاي من إعدادات السيرفر."], "💾 النماذج المحلية": ["💾 Local models", "💾 النماذج المحلية"], "موجود": ["Found", "موجود"], "الملف ناقص": ["File missing", "الملف ناقص"], "حذف من القائمة": ["Remove from list", "حذف من القائمة"], "مكتشف تلقائياً من المجلد": ["Auto-detected from the folder", "مكتشف تلقائياً من المجلد"], "➕ ضيف نموذج محلي": ["➕ Add a local model", "➕ ضيف نموذج محلي"], "الاسم (مثال: Qwen 7B)": ["Name (e.g. Qwen 7B)", "الاسم (مثال: Qwen 7B)"], "اسم ملف GGUF بمجلد النماذج": ["GGUF file name in the models folder", "اسم ملف GGUF بمجلد النماذج"], "كود": ["Code", "كود"], "إضافة": ["Add", "إضافة"], "📁 مجلد النماذج على جهازك": ["📁 Models folder on your device", "📁 مجلد النماذج على جهازك"], "حفظ المجلد": ["Save folder", "حفظ المجلد"], "انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم.": ["Move .gguf files and llama-server into this folder and they are detected automatically.", "انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم."], "⬅️ رجوع": ["⬅️ Back", "⬅️ رجوع"], "مو موجود ❌": ["not found ❌", "مو موجود ❌"], "⚡ جاري التحميل...": ["⚡ Loading...", "⚡ جاري التحميل..."], "⚡ جاري جلب الحالة...": ["⚡ Fetching status...", "⚡ جاري جلب الحالة..."], "تعذّر جلب العدادات": ["Could not load the settings", "تعذّر جلب العدادات"], "ما في نماذج مسجّلة": ["No registered models", "ما في نماذج مسجّلة"]});
+Object.assign(rynUiText,{'محفوظ':['Saved','محفوظ']});
 const rynUiPrefixKeys=Object.keys(rynUiText).filter(k=>/[\s:(]$/.test(k)).sort((a,b)=>b.length-a.length);
 const rynFragMap={};Object.keys(rynUiText).forEach(k=>{rynFragMap[k.trim()]=String(rynUiText[k][0]).trim()});
 const rynFragKeys=Object.keys(rynFragMap).filter(k=>k.length>=2).sort((a,b)=>b.length-a.length);
@@ -6498,7 +6467,11 @@ def register(app, b):
             return bad
         d = request.get_json(silent=True) or {}
         rc = get_ryn_code(b)
-        rc.update_settings(mode=str(d.get("mode", "")) or None, selected=d.get("selected"))
+        if d.get("level"):
+            if not rc.set_level(str(d["level"])):
+                return jsonify(error="مستوى تفكير غير معروف"), 400
+        else:
+            rc.update_settings(mode=str(d.get("mode", "")) or None, selected=d.get("selected"))
         return jsonify(rc.status())
 
     @app.get("/api/ryn-code/settings")

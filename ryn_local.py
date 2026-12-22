@@ -112,6 +112,16 @@ def find_file(reg: Dict[str, Any], pattern: str) -> str:
     return ""
 
 
+LEVEL_KEYS = ("low", "medium", "high")
+
+
+def levels() -> Dict[str, str]:
+    """مستويات التفكير → id النموذج المحلي (من ryn_models.json)."""
+    raw = load_registry().get("levels")
+    raw = raw if isinstance(raw, dict) else {}
+    return {k: str(raw.get(k) or "") for k in LEVEL_KEYS}
+
+
 def clean_entry(e: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     try:
         mid = "".join(ch for ch in str(e.get("id", "")).strip() if ch.isalnum() or ch in "_-")[:40]
