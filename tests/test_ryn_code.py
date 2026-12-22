@@ -278,5 +278,49 @@ class TestChatMemoryJs(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
+
+class TestThinkingLevels(Base):
+    def _setup_levels(self):
+        reg = os.path.join(self.tmp, "ryn_models.json")
+        d = json.load(open(reg))
+        d["levels"] = {"low": "sm", "medium": "qw", "high": "ds"}
+        json.dump(d, open(reg, "w"))
+        return ryn_code.RynCode(self.bot, storage_path=os.path.join(self.tmp, "s2.json"),
+                                settings_path=os.path.join(self.tmp, "set2.json"))
+
+    def test_default_level_is_medium_and_selects_qwen(self):
+        rc = self._setup_levels()
+        st = rc.status()
+        self.assertEqual(st["level"], "medium")
+        self.assertEqual([l["key"] for l in st["levels"]], ["low", "medium", "high"])
+        self.assertEqual(st["selected"], "qw")
+
+    def test_levels_route_to_their_models(self):
+        rc = self._setup_levels()
+        rc._call_local = lambda c, cts, extra: "local:" + c[0]
+        rc._call_gemini = lambda *a, **k: "gem"
+        for level, mid in (("low", "sm"), ("medium", "qw"), ("high", "ds")):
+            self.assertTrue(rc.set_level(level))
+            ans, _ = rc.ask(contents("اكتب لي كود python"))
+            self.assertEqual(ans, "local:" + mid)
+
+    def test_level_still_escalates_to_gemini_for_web(self):
+        rc = self._setup_levels()
+        rc._call_local = lambda c, cts, extra: "local"
+        rc._call_gemini = lambda model, cts, extra="", search=False: "gem-search" if search else "gem"
+        rc.set_level("low")
+        ans, _ = rc.ask(contents("ابحث على الانترنت عن آخر إصدار من flask"))
+        self.assertEqual(ans, "gem-search")
+
+    def test_unknown_level_rejected_and_persisted(self):
+        rc = self._setup_levels()
+        self.assertFalse(rc.set_level("ultra"))
+        rc.set_level("high")
+        rc2 = ryn_code.RynCode(self.bot, storage_path=os.path.join(self.tmp, "s2.json"),
+                               settings_path=os.path.join(self.tmp, "set2.json"))
+        self.assertEqual(rc2.level(), "high")
+        self.assertEqual(rc2.status()["selected"], "ds")
+
+
 if __name__ == "__main__":
     unittest.main()
