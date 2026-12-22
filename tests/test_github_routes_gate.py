@@ -92,8 +92,14 @@ class TestWebRoutesAndLiveGate(unittest.TestCase):
     def test_floating_buttons_layout(self):
         r = self.client.get("/")
         html = r.get_data(as_text=True)
-        self.assertIn("__gemini_live", html)
-        self.assertIn("__live_voice", html)
+        # تصميم Gemini: زر الدردشة الصوتية بالشريط، وورقة "+" فيها الصور/الكاميرا/الملفات والمحادثة الكلاسيكية
+        self.assertIn('id="vcBtn"', html)
+        self.assertIn('data-act="classic"', html)
+        self.assertIn('id="plusSheet"', html)
+        for tile in ('id="imgBtn"', 'id="camBtn"', 'id="docBtn"'):
+            self.assertIn(tile, html)
+        self.assertIn('id="modeTask"', html)           # شريحة "مهمة" = Ryn code
+        self.assertNotIn('id="floating"', html)         # ما عاد في فقاعات عائمة
 
     def test_live_token_endpoint_never_leaks_key_without_permission(self):
         h = self._authed()

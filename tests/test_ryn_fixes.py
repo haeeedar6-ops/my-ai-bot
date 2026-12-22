@@ -633,12 +633,16 @@ class DrawerLayout(Base):
     def test_counters_button_and_translate_sit_under_chats_and_menu_is_collapsed(self):
         _app, c, _b = self.make_app()
         html = c.get("/").get_data(as_text=True)
-        self.assertNotIn('id="menuBtn" aria-label="القائمة"', html.split('id="dList"')[0])   # ⋮ مو بالشريط العلوي
-        drawer = html[html.index('id="dList"'):html.index('id="dFoot"')]
-        self.assertLess(drawer.index('id="dList"'), drawer.index('class="dsubbar"'))
-        self.assertLess(drawer.index('class="dsubbar"'), drawer.index('class="d-actions"'))
-        bar = drawer[drawer.index('class="dsubbar"'):drawer.index('class="d-actions"')]
+        drawer = html[html.index('<aside class="drawer"'):html.index('</aside>')]
+        # اللغة بأعلى القائمة الجانبية، والإعدادات (⚙️) بالشريط السفلي بعد قائمة المحادثات
+        head = drawer[:drawer.index('id="dList"')]
+        self.assertIn('id="langBtn"', head)
+        self.assertLess(drawer.index('id="dList"'), drawer.index('class="dbar"'))
+        bar = drawer[drawer.index('class="dbar"'):drawer.index('id="menu"')]
         self.assertIn('id="menuBtn"', bar)
-        self.assertIn('id="langBtn"', bar)
-        self.assertIn('id="menu" hidden', html)                                               # القائمة مخفية بالأول
-        self.assertIn('id="pcLayoutBtn"', html[:html.index('id="drawer"')])
+        self.assertIn('id="dNew"', bar)
+        self.assertIn('id="menu" hidden', html)                       # القائمة مخفية بالأول
+        self.assertLess(drawer.index('id="menu"'), drawer.index('class="d-actions"'))
+        self.assertNotIn('id="pcLayoutBtn"', html)                    # العرض تلقائي: ما في زر تبديل
+        self.assertNotIn('id="menuBtn"', html[:html.index('id="dList"')].split('<aside')[0])  # مو بالشريط العلوي
+
