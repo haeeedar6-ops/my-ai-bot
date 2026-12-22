@@ -228,5 +228,55 @@ class TestDropInFolder(Base):
         self.assertIn("auto_another_model", keys)
 
 
+
+class TestDeviceFolder(Base):
+    def _plain_registry(self):
+        reg = os.path.join(self.tmp, "plain.json")
+        json.dump({"models_dir": "", "local": []}, open(reg, "w"))
+        return reg
+
+    def test_default_is_on_device_outside_project(self):
+        home = os.path.join(self.tmp, "home")
+        os.makedirs(home)
+        with mock.patch.dict(os.environ, {"RYN_MODELS_JSON": self._plain_registry(), "HOME": home, "USERPROFILE": home,
+                                           "RYN_MODELS_DIR": ""}), \
+                mock.patch.object(ryn_local, "is_android", lambda: False):
+            d = ryn_local.models_dir(ryn_local.load_registry())
+            self.assertEqual(d, os.path.join(home, "RynModels"))
+            self.assertTrue(os.path.isdir(d))            # بينعمل لحاله
+            open(os.path.join(d, "Some-Coder.gguf"), "wb").write(b"x")
+            self.assertIn("auto_some_coder", [m["id"] for m in ryn_local.local_models()])
+
+    def test_user_folder_overrides_and_is_saved(self):
+        newdir = os.path.join(self.tmp, "my models")
+        self.rc.update_settings(models_dir=newdir)
+        self.assertTrue(os.path.isdir(newdir))
+        self.assertEqual(ryn_local.models_dir(ryn_local.load_registry()), newdir)
+        self.assertEqual(self.rc.status()["models_dir"], newdir)
+        self.assertEqual(self.rc.get_settings()["models_dir"], newdir)
+
+    def test_relative_or_empty_path_rejected(self):
+        with self.assertRaises(ValueError):
+            ryn_local.check_models_dir("models")
+        with self.assertRaises(ValueError):
+            ryn_local.check_models_dir("")
+
+    def test_android_default_path(self):
+        with mock.patch.object(ryn_local, "is_android", lambda: True), \
+                mock.patch.object(ryn_local.os.path, "isdir", lambda p: p == "/storage/emulated/0"):
+            self.assertEqual(ryn_local.default_models_dir(), "/storage/emulated/0/RynModels")
+
+
+
+@unittest.skipUnless(__import__("shutil").which("node"), "node غير متوفر")
+class TestChatMemoryJs(unittest.TestCase):
+    def test_per_chat_memory_harness(self):
+        import subprocess
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        r = subprocess.run(["node", os.path.join(root, "tests", "chat_memory_harness.js")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
