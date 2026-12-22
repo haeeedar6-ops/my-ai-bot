@@ -37,7 +37,7 @@ except Exception as _e:  # اختياري: الموقع بيشتغل بدونه�
 
 from ryn_engineer import run as engineer_run  # محرّك الهندسة (بروتوكولات + فحص آلي + إصلاح ذاتي) لوضع Ryn code
 import ryn_local
-from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف
+from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: نماذج محلية على جهازك + Gemini للبحث
 
 log = logging.getLogger("web")
 WEB_ID = "web"                 # محادثة الموقع (نفس المحادثة من أي جهاز)
@@ -256,7 +256,6 @@ button{font-family:inherit;cursor:pointer}
 .robot.listening .eye{transform:scale(1.18)}
 #say{font-size:13px;color:var(--g);min-height:20px;text-shadow:0 0 8px rgba(var(--g-rgb),.55);text-align:center;max-width:92%;direction:rtl}
 #mname{margin-top:2px;font-size:12px;color:var(--txt);border:1px solid rgba(var(--acc-rgb),.55);border-radius:12px;padding:2px 12px;background:rgba(var(--acc-rgb),.14);max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;cursor:pointer}
-.toprow{display:flex;align-items:center;gap:6px;margin-top:2px;max-width:92%;justify-content:center}
 #memBtn{font-size:11.5px;color:var(--g);border:1px solid rgba(var(--g-rgb),.55);border-radius:12px;padding:2px 10px;background:rgba(var(--g-rgb),.12);white-space:nowrap;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
 #memBtn.off{color:var(--sub);border-color:rgba(var(--acc-rgb),.35);background:rgba(var(--acc-rgb),.08)}
 #memModal,#aboutModal{position:fixed;inset:0;background:rgba(4,5,18,.86);backdrop-filter:blur(6px);z-index:65;display:flex;align-items:center;justify-content:center;padding:14px}
@@ -338,11 +337,6 @@ main>:first-child{margin-top:auto}
 .hint{margin:auto;text-align:center;color:var(--sub);font-size:14px;line-height:2.1}.hint b{color:var(--g)}
 
 /* ===== معينات الموديلات ===== */
-.floating{position:absolute;bottom:92px;right:18px;display:flex;flex-direction:column;align-items:center;gap:32px;z-index:10;transition:.3s ease}
-.floating.off{opacity:0;pointer-events:none;transform:translateY(15px) scale(.9)}
-.dia{width:54px;height:54px;background:rgba(14,10,40,.94);border:2px solid var(--acc);border-radius:12px;transform:rotate(45deg);display:flex;justify-content:center;align-items:center;cursor:pointer;box-shadow:0 0 18px rgba(var(--acc-rgb),.5),inset 0 0 10px rgba(var(--acc-rgb),.2);transition:.2s;color:var(--txt);padding:0}
-.dia:hover,.dia.on{background:rgba(var(--g-rgb),.22);border-color:var(--g);box-shadow:0 0 26px rgba(var(--g-rgb),.7)}
-.dia span{transform:rotate(-45deg);font-size:10px;font-weight:700;text-align:center;line-height:1.25}
 #sheet{position:absolute;left:10px;right:10px;bottom:92px;max-height:52%;overflow-y:auto;background:#09071c;border:1.5px solid var(--acc);border-radius:18px;padding:8px;z-index:12;box-shadow:0 0 26px rgba(var(--acc-rgb),.4)}
 #sheet button{display:block;width:100%;text-align:right;background:none;border:0;color:var(--txt);padding:10px 12px;font-size:14px;border-radius:10px;direction:ltr}
 #sheet button b{display:block;font-weight:700}
@@ -401,7 +395,6 @@ footer{position:relative;z-index:5;flex:none;display:flex;align-items:center;gap
 textarea{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--txt);font-size:15px;text-align:right;resize:none;max-height:120px;line-height:1.5;padding:11px 0;font-family:inherit;overflow-y:hidden;scrollbar-width:none}
 textarea::-webkit-scrollbar{display:none}
 textarea::placeholder{color:rgba(238,240,255,.42)}
-.ups{display:flex;align-items:center;gap:8px;margin-right:6px}
 .ib{background:transparent;border:0;display:flex;align-items:center;justify-content:center;padding:3px;transition:transform .2s}
 .ib:hover{transform:scale(1.15)}
 .ib svg{width:20px;height:20px;stroke:var(--g);filter:drop-shadow(0 0 4px rgba(var(--g-rgb),.6))}
@@ -513,9 +506,7 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
 .bubble{backdrop-filter:blur(10px);transition:transform .18s ease,box-shadow .18s ease}
 .mini,#mname,#memBtn,.dnew,.dbtn{transition:all .2s ease}
 .mini:hover,#mname:hover,#memBtn:hover{border-color:var(--g);box-shadow:0 0 14px rgba(var(--g-rgb),.4)}
-#pcLayoutBtn{right:46px;display:none}
 @media(min-width:960px){
-  #pcLayoutBtn{display:flex}
   html:not([data-layout="mobile"]) #app{
     max-width:min(1240px,95vw);height:min(880px,94vh);border-radius:34px;
     padding:18px 326px 0 22px;
@@ -532,11 +523,9 @@ textarea::placeholder{color:rgba(238,240,255,.42)}
   html:not([data-layout="mobile"]) #scrim{display:none!important}
   html:not([data-layout="mobile"]) #histBtn,
   html:not([data-layout="mobile"]) #dClose{display:none!important}
-  html:not([data-layout="mobile"]) #pcLayoutBtn{right:6px}
   html:not([data-layout="mobile"]) main#msgs{padding:14px 18px 28px;gap:22px}
   html:not([data-layout="mobile"]) .bubble.bot{max-width:86%}
   html:not([data-layout="mobile"]) .bubble.me{max-width:76%}
-  html:not([data-layout="mobile"]) .floating{right:338px;bottom:96px}
   html:not([data-layout="mobile"]) #sheet{right:336px;left:22px;max-width:520px;margin:0 auto}
   html:not([data-layout="mobile"]) footer{padding-left:8px;padding-right:8px}
 }
@@ -764,10 +753,6 @@ textarea::placeholder{color:var(--sub)}
 #sheet{background:var(--pop);border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 40px rgba(0,0,0,.5);bottom:calc(env(safe-area-inset-bottom,0px) + 84px)}
 #sheet button:hover,#sheet button.on{background:var(--surf);color:var(--txt)}
 #sheet button.on small,#sheet button:hover small{color:var(--sub)}
-.dia{transform:none;border-radius:50%;background:var(--pop);border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.4)}
-.dia span{transform:none}
-.dia:hover,.dia.on{background:var(--surf2);border-color:var(--acc);box-shadow:none}
-.floating{gap:14px}
 
 /* --- النوافذ وشاشة الدخول --- */
 #memModal,#aboutModal,#quotaModal,#agentModal{background:rgba(0,0,0,.6)}
@@ -798,9 +783,7 @@ textarea::placeholder{color:var(--sub)}
 @media(min-width:960px){
  html:not([data-layout="mobile"]) #app{max-width:none;width:100%;height:100vh;height:100dvh;border-radius:0;border:0;box-shadow:none;padding:6px 280px 0 0}
  html:not([data-layout="mobile"]) #app #drawer{width:280px;background:#171718;backdrop-filter:none;border-left:1px solid var(--line);box-shadow:none}
- html:not([data-layout="mobile"]) #app .floating{right:296px;bottom:96px}
  html:not([data-layout="mobile"]) #app #sheet{right:296px;left:16px;max-width:560px}
- html:not([data-layout="mobile"]) #app #pcLayoutBtn{right:8px}
  html:not([data-layout="mobile"]) #app footer{padding:6px 8px}
 }
 
@@ -830,9 +813,8 @@ body{background-color:#131314;background-image:none;color:var(--txt)}
 /* --- الرأس والروبوت التفاعلي --- */
 .top{background:transparent!important;padding:4px 16px 6px;gap:4px}
 .mini{width:40px;height:40px;top:10px;border-radius:50%;background:transparent;border:0;color:var(--txt);transition:background .18s ease}
-#histBtn{right:12px}#pcLayoutBtn{left:12px!important;right:auto!important;display:flex!important;top:10px}
+#histBtn{right:12px}
 html[dir="ltr"] #histBtn{right:auto;left:12px}
-html[dir="ltr"] #pcLayoutBtn{left:auto!important;right:12px!important}
 #app .mini:hover{background:#282a2c;border:0;box-shadow:none}
 .botwrap{width:88px;height:88px;transition:width .28s ease,height .28s ease}
 #app:has(#msgs .hint) .botwrap{width:116px;height:116px}
@@ -848,7 +830,6 @@ html[dir="ltr"] #pcLayoutBtn{left:auto!important;right:12px!important}
  background:radial-gradient(circle,rgba(66,133,244,.10) 0%,transparent 70%);
 }
 #say{color:var(--sub);text-shadow:none;font-size:13px;font-weight:500}
-.toprow{gap:8px;margin-top:2px}
 #mname{
  background:transparent!important;border:0!important;font-size:16px!important;font-weight:600!important;
  color:var(--txt)!important;padding:5px 12px;border-radius:999px;transition:background .18s ease
@@ -916,14 +897,6 @@ html[dir="ltr"] #app .drawer,html[dir="ltr"] #app #drawer{left:0;right:auto;bord
 .ci{border:0;background:transparent;border-radius:999px;padding:9px 14px;color:#c4c7c5}
 .ci:hover{background:#282a2c;color:#e3e3e3}
 .ci.on{background:rgba(138,180,248,.16);color:#d3e3fd}
-.dsubbar{display:flex;gap:8px;padding:8px 0}
-.dsubbar button{
- flex:1;min-width:0;height:40px;border-radius:999px!important;border:1px solid var(--line);
- background:#282a2c;color:#e3e3e3;font-weight:600;font-size:13px;
- display:inline-flex!important;align-items:center;justify-content:center;gap:6px;
- position:static!important;right:auto!important;top:auto!important;transition:background .16s ease,border-color .16s ease
-}
-.dsubbar button:hover{background:#333537;border-color:rgba(138,180,248,.4)}
 .dquota-btn{background:transparent;border:1px solid var(--line);border-radius:12px;color:#c4c7c5;font-weight:500;box-shadow:none}
 .dquota-btn:hover{background:#282a2c;color:#e3e3e3;border-color:rgba(255,255,255,.16);transform:none}
 #app #menu{position:static!important;background:#131314!important;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:none!important;min-width:0!important;padding:6px!important;z-index:auto!important;width:100%}
@@ -931,16 +904,6 @@ html[dir="ltr"] #app .drawer,html[dir="ltr"] #app #drawer{left:0;right:auto;bord
 #app #menu button:hover,#app #menu a:hover{background:#282a2c!important;color:#e3e3e3!important}
 
 /* --- الأزرار العائمة وقائمة الموديلات --- */
-.dia{transform:none!important;border-radius:50%;background:#1e1f20;border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 16px rgba(0,0,0,.45)}
-.dia span{transform:none!important}
-.dia:hover,.dia.on{background:#282a2c;border-color:var(--acc);box-shadow:0 6px 20px rgba(66,133,244,.22)}
-.dia.ultra-launch{
- border-color:rgba(138,180,248,.55);
- background:linear-gradient(135deg,rgba(66,133,244,.28),rgba(155,114,203,.28));
- box-shadow:0 4px 20px rgba(66,133,244,.28);transform:none!important
-}
-.dia.ultra-launch span{color:#e3e3e3;text-shadow:none}
-.dia.ultra-launch:hover{background:linear-gradient(135deg,rgba(66,133,244,.42),rgba(155,114,203,.42));transform:scale(1.06)!important}
 #sheet{background:#1e1f20;border:1px solid rgba(255,255,255,.12);border-radius:20px;box-shadow:0 16px 48px rgba(0,0,0,.6)}
 #sheet button{border-radius:12px}
 #sheet button:hover,#sheet button.on{background:#282a2c;color:#e3e3e3}
@@ -965,15 +928,188 @@ html[dir="ltr"] #app .drawer,html[dir="ltr"] #app #drawer{left:0;right:auto;bord
  html:not([data-layout="mobile"]) #app{max-width:none!important;width:100%!important;height:100vh!important;height:100dvh!important;border-radius:0!important;border:0!important;box-shadow:none!important;padding:8px 280px 0 0}
  html[dir="ltr"]:not([data-layout="mobile"]) #app{padding:8px 0 0 280px}
  html:not([data-layout="mobile"]) #app #drawer{width:280px;background:#1e1f20!important}
- html:not([data-layout="mobile"]) #app .floating{right:296px;left:auto;bottom:96px}
- html[dir="ltr"]:not([data-layout="mobile"]) #app .floating{right:auto;left:296px}
  html:not([data-layout="mobile"]) #app #sheet{right:296px;left:16px;max-width:560px}
  html[dir="ltr"]:not([data-layout="mobile"]) #app #sheet{left:296px;right:16px;max-width:560px}
  html:not([data-layout="mobile"]) main#msgs{padding:14px max(24px,calc((100% - 780px)/2)) 32px;gap:24px}
 }
 html[dir="ltr"] #app{direction:ltr}html[dir="rtl"] #app{direction:rtl}
 html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .mtxt{text-align:left}
-@media(prefers-reduced-motion:reduce){.dia,.mini,#menu button,#menu a,.botwrap::before{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){.mini,#menu button,#menu a,.botwrap::before{transition:none!important;animation:none!important}}
+
+/* =====================================================================
+   التصميم النهائي: واجهة Gemini للجوال (هاي آخر طبقة وبتغلب اللي قبلها)
+   ===================================================================== */
+#app{background:radial-gradient(ellipse 130% 30% at 50% 110%,rgba(38,72,196,.46),transparent 72%),#000}
+#fx{opacity:.25}
+
+/* --- الرأس: قائمة ‏| اسم الموديل ‏| محادثة جديدة --- */
+#app .top{position:relative;z-index:6;flex:none;display:flex;flex-direction:row;align-items:center;gap:2px;
+  padding:calc(env(safe-area-inset-top,0px) + 4px) 10px 4px;background:transparent!important}
+#app .top .mini{position:static;flex:none;width:46px;height:46px;border-radius:50%;background:transparent;border:0;
+  color:#e3e3e3;display:flex;align-items:center;justify-content:center;box-shadow:none}
+#app .top .mini:hover,#app .top .mini:active{background:#1e1f20}
+#app #mname{flex:0 1 auto;min-width:0;margin-inline-end:auto;display:flex;align-items:center;gap:8px;
+  background:transparent;border:0;box-shadow:none;color:#e3e3e3;font-size:21px;font-weight:500;
+  padding:8px 10px;border-radius:999px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 110px)}
+#app #mname::after{content:"";flex:none;width:7px;height:7px;border:solid #9aa0a6;border-width:0 2px 2px 0;
+  transform:rotate(45deg) translateY(-2px)}
+#app #mname:hover,#app #mname[aria-expanded="true"]{background:#1e1f20}
+
+/* --- الروبوت: بالنص وقت المحادثة الفاضية، وصغير جنب الرأس وقت الشات --- */
+.hero{position:absolute;z-index:2;inset:0;display:none;flex-direction:column;align-items:center;justify-content:flex-start;
+  padding-top:calc(env(safe-area-inset-top,0px) + 11vh);pointer-events:none}
+#app:has(#msgs .hint) .hero{display:flex}
+.hero .botwrap{width:118px;height:118px}
+.hero #say{margin-top:6px;min-height:20px;color:#9aa0a6;text-shadow:none;font-size:14px;max-width:80%;text-align:center}
+#app:not(:has(#msgs .hint)) .hero{display:flex;inset:auto;top:calc(env(safe-area-inset-top,0px) + 7px);
+  inset-inline-end:60px;width:44px;height:44px;padding:0}
+#app:not(:has(#msgs .hint)) .hero .botwrap{width:40px;height:40px}
+#app:not(:has(#msgs .hint)) .hero #say{display:none}
+.hint{margin:auto;padding:0 26px;text-align:center}
+.hint h1{margin:0 0 10px;font-size:34px;font-weight:500;line-height:1.35;color:#e3e3e3}
+.hint p{margin:0;font-size:15px;line-height:1.9;color:#9aa0a6}
+
+/* --- شريحتا محادثة / مهمة --- */
+.modes{position:relative;z-index:5;flex:none;display:flex;justify-content:center;gap:6px;padding:0 12px 8px}
+.modes button{background:transparent;border:1px solid transparent;color:#c4c7c5;padding:9px 22px;border-radius:999px;
+  font-size:15.5px;font-weight:500;cursor:pointer;transition:background .16s ease,color .16s ease}
+.modes button.on{background:#1e1f20;border-color:#3c4043;color:#fff}
+.modes button[hidden]{display:none}
+
+/* --- شريط الكتابة: + ‏| نص ‏| مايك ‏| دردشة صوتية أو إرسال --- */
+#app footer{position:relative;z-index:5;flex:none;display:block;width:calc(100% - 24px);max-width:780px;
+  margin:0 auto calc(env(safe-area-inset-bottom,0px) + 14px);padding:0;background:transparent;border:0;box-shadow:none}
+#app footer:focus-within{border:0;box-shadow:none}
+.cmp{display:flex;align-items:flex-end;gap:2px;min-height:64px;padding:9px 8px;background:#1e1f20;border-radius:32px;
+  border:1px solid transparent;transition:border-color .18s ease}
+#app footer:focus-within .cmp{border-color:rgba(138,180,248,.38)}
+.cmp textarea{flex:1;min-width:0;align-self:center;background:transparent!important;border:0!important;outline:0;box-shadow:none!important;
+  resize:none;color:#e3e3e3;font-size:17px;line-height:1.5;padding:9px 8px;max-height:120px}
+.cmp textarea::placeholder{color:#9aa0a6}
+.cmp button{flex:none;align-self:center;width:46px;height:46px;border-radius:50%;border:0;background:transparent;box-shadow:none;
+  color:#e3e3e3;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;transition:background .16s ease}
+.cmp button:hover{background:#2c2d2f}
+.cmp button svg{width:24px;height:24px;stroke:currentColor;fill:none;filter:none}
+.cmp #plus svg{width:26px;height:26px}
+.cmp #micBtn{color:#c4c7c5}
+.cmp #micBtn.rec{background:#5c1f1f;color:#ff8f8f;animation:rcpulse 1.2s ease-in-out infinite}
+@keyframes rcpulse{50%{box-shadow:0 0 0 6px rgba(255,143,143,.16)}}
+.cmp .vcbtn{background:#2a3f8f;color:#fff}
+.cmp .vcbtn:hover{background:#3550aa}
+.cmp #send{display:none;background:#a8c7fa;color:#041e49}
+.cmp #send:hover{background:#c2d7fb}
+.cmp #send svg{stroke:#041e49}
+.cmp #send.stop{background:#f28b82}
+.cmp #send.stop svg{fill:#410002;stroke:#410002}
+footer.typing .cmp #send{display:flex}
+footer.typing .cmp .vcbtn{display:none}
+
+/* --- ورقة "+" (صور، كاميرا، ملفات + أدوات Ryn) --- */
+#plusBack{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .22s ease}
+#plusBack.on{opacity:1;pointer-events:auto}
+#plusSheet{position:absolute;z-index:41;left:0;right:0;bottom:0;max-height:82%;overflow-y:auto;background:#1e1e1e;
+  border-radius:34px 34px 0 0;padding:10px 16px calc(env(safe-area-inset-bottom,0px) + 18px);
+  transform:translateY(105%);visibility:hidden;transition:transform .26s ease,visibility 0s .26s}
+#plusSheet.open{transform:none;visibility:visible;transition:transform .26s ease}
+#plusSheet .grab{width:56px;height:5px;border-radius:3px;background:#5f6368;margin:4px auto 16px}
+#plusSheet .tiles{display:flex;gap:10px}
+#plusSheet .tile{flex:1;min-width:0;height:128px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+  background:#131314;border:0;border-radius:28px;color:#e3e3e3;font-size:17px;cursor:pointer}
+#plusSheet .tile:active{background:#282a2c}
+#plusSheet .tile svg{width:32px;height:32px}
+#plusSheet .prows{display:flex;flex-direction:column;margin-top:8px}
+#plusSheet .prow{display:flex;align-items:center;gap:18px;padding:14px 8px;background:none;border:0;border-radius:18px;color:#e3e3e3;text-align:start;cursor:pointer}
+#plusSheet .prow[hidden]{display:none}
+#plusSheet .prow:active{background:#282a2c}
+#plusSheet .prow svg{width:28px;height:28px;flex:none}
+#plusSheet .pt{display:flex;flex-direction:column;gap:3px;min-width:0}
+#plusSheet .pt b{font-size:18px;font-weight:500}
+#plusSheet .pt small{font-size:14px;color:#9aa0a6}
+
+/* --- قائمة النماذج (بتنزل من اسم الموديل) --- */
+#app #sheet{position:absolute;z-index:45;top:calc(env(safe-area-inset-top,0px) + 58px);left:12px;right:12px;bottom:auto;
+  max-height:min(72%,540px);overflow-y:auto;background:#1e1f20;border:0;border-radius:26px;padding:8px;
+  box-shadow:0 18px 50px rgba(0,0,0,.65)}
+#app #sheet button{display:block;width:100%;text-align:start;background:transparent;border:0;border-radius:18px;
+  color:#e3e3e3;padding:12px 16px;cursor:pointer}
+#app #sheet button b{display:block;font-size:16px;font-weight:500}
+#app #sheet button small{display:block;direction:inherit;text-align:start;color:#9aa0a6;font-size:13px;line-height:1.5;margin-top:3px}
+#app #sheet button:hover{background:#282a2c;color:#e3e3e3}
+#app #sheet button.on{background:rgba(138,180,248,.17);color:#d3e3fd}
+#app #sheet button.on small{color:#9fb7de}
+
+/* --- القائمة الجانبية (متل Gemini: ملء الشاشة بالجوال) --- */
+#app .drawer,#app #drawer{width:100%!important;max-width:none;background:#000!important;border:0!important;box-shadow:none;
+  padding:calc(env(safe-area-inset-top,0px) + 8px) 18px calc(env(safe-area-inset-bottom,0px) + 14px);
+  display:flex;flex-direction:column;z-index:50}
+#app .dh{display:flex;align-items:center;gap:4px;margin:0 0 14px;padding:0;color:#e3e3e3}
+#app .dh .dtitle{flex:1;font-size:26px;font-weight:500;color:#e3e3e3}
+#app .dh button{width:46px;height:46px;border-radius:50%;background:transparent;border:0;color:#e3e3e3;
+  display:flex;align-items:center;justify-content:center;font-size:14px;padding:0}
+#app .dh button:hover{background:#1e1f20}
+#app .dh #langBtn{width:auto;height:36px;padding:0 14px;border:1px solid #3c4043;border-radius:999px;color:#c4c7c5;margin-inline-end:4px}
+#app .dsearch{display:none;align-items:center;gap:6px;margin:0 0 10px;padding:0 14px;background:#1e1f20;border:0;border-radius:999px}
+#app .drawer.searching .dsearch{display:flex}
+#app .dsearch input{font-size:16px;color:#e3e3e3;padding:13px 4px}
+#app .dquick{display:flex;flex-direction:column;gap:0;margin:0 0 6px}
+#app .dquick button{display:flex;align-items:center;gap:12px;width:100%;padding:13px 6px;background:transparent;border:0;border-radius:14px;
+  color:#e3e3e3;font-size:19px;text-align:start;cursor:pointer}
+#app .dquick button:hover{background:#1e1f20}
+#app .dquick #memCnt{margin-inline-start:auto;font-size:13px;color:#9aa0a6;background:#1e1f20;border-radius:999px;padding:1px 9px}
+#app .dsec{margin:12px 6px 4px;color:#9aa0a6;font-size:15px;font-weight:400}
+#app #dList{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:0}
+#app .ci{display:flex;align-items:center;gap:6px;padding:13px 8px;border-radius:14px;background:transparent;border:0;color:#e3e3e3}
+#app .ci:hover{background:#131314}
+#app .ci.on{background:#1e1f20}
+#app .ci .t b{font-size:18px;font-weight:400;color:#e3e3e3}
+#app .ci .t small{display:none}
+#app .ci .t small.sn{display:block;color:#9aa0a6}
+#app .ci button{opacity:.45;font-size:15px}
+#app .dfoot{margin:8px 0 6px;font-size:11px;color:#6b7075;text-align:center}
+#app .dbar{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:4px}
+#app .dbar .gear{width:54px;height:54px;border-radius:50%;background:#1e1f20;border:0;color:#e3e3e3;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+#app .dbar .gear:hover{background:#2c2d2f}
+#app .dbar .dnew{width:auto;height:54px;display:flex;align-items:center;gap:10px;padding:0 24px;border-radius:999px;border:0;
+  background:#4f8df7;color:#041e49;font-size:17px;font-weight:600;cursor:pointer;box-shadow:none}
+#app .dbar .dnew:hover{background:#6ba0f9}
+#app #menu{position:absolute!important;z-index:60;inset-inline:0;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);
+  max-height:62%;overflow-y:auto;background:#1e1f20!important;border:0!important;border-radius:26px!important;
+  padding:8px!important;box-shadow:0 18px 50px rgba(0,0,0,.7)}
+
+/* --- عناصر عائمة فوق الشريط الجديد --- */
+#app #rcFab{bottom:calc(env(safe-area-inset-bottom,0px) + 156px)}
+#app .tob{left:50%;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 156px);transform:translateX(-50%)}
+#app .tob.off{transform:translate(-50%,14px) scale(.9)}
+#app #chip{width:calc(100% - 24px);max-width:780px;margin:0 auto 8px;background:#1e1f20;border:0;border-radius:18px}
+
+/* --- كمبيوتر (≥960px): القائمة ثابتة، والعرض تلقائي --- */
+@media(min-width:960px){
+  html:not([data-layout="mobile"]) #app #drawer{width:280px!important;background:#131314!important;
+    border-inline-start:1px solid rgba(255,255,255,.08)!important;padding-top:16px}
+  html:not([data-layout="mobile"]) #app .hero{padding-inline-start:280px}
+  html:not([data-layout="mobile"]) #app:not(:has(#msgs .hint)) .hero{padding-inline-start:0}
+  html:not([data-layout="mobile"]) #app #sheet{inset-inline-start:296px;inset-inline-end:auto;left:auto;right:auto;
+    inset-inline:296px auto;width:min(440px,calc(100% - 330px))}
+  html:not([data-layout="mobile"]) #plusSheet{left:0;right:280px;bottom:104px;width:min(480px,calc(100% - 330px));margin:0 auto;
+    border-radius:30px;max-height:70%}
+  html[dir="ltr"]:not([data-layout="mobile"]) #plusSheet{left:280px;right:0}
+  html:not([data-layout="mobile"]) #app .dbar .gear{width:46px;height:46px}
+  html:not([data-layout="mobile"]) #app .dbar .dnew{height:46px;padding:0 18px;font-size:15px}
+}
+
+/* --- تصحيحات بعد المعاينة --- */
+#fx{opacity:.12}
+#app #sheet button small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#app .dquick #memBtn,#app .dquick #mEmo{display:flex!important;align-items:center;justify-content:flex-start!important;gap:12px;width:100%;
+  padding:13px 6px!important;margin:0;background:transparent!important;border:0!important;border-radius:14px!important;box-shadow:none!important;
+  color:#e3e3e3!important;font-size:19px!important;font-weight:400!important;text-align:start}
+#app .dquick #memBtn:hover,#app .dquick #mEmo:hover{background:#131314!important}
+#app #menu button,#app #menu a{display:flex!important;align-items:center;justify-content:flex-start!important;width:100%;gap:10px;
+  text-align:start!important;padding:12px 14px!important;font-size:15px!important;color:#e3e3e3}
+#app #mname{direction:inherit;margin:0;margin-inline-end:auto;text-align:start}
+#app .acts button,#app .acts .ab{background:transparent!important;border:0!important;box-shadow:none!important;color:#9aa0a6;font-size:13px;padding:4px 8px;border-radius:999px}
+#app .acts button:hover{background:#1e1f20!important;color:#e3e3e3}
 </style>
 </head>
 <body>
@@ -1028,73 +1164,83 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
   <div class="grid3d"></div>
   <div id="fx" class="fx-gemini"></div>
 
-  <div class="top">
-    <button class="mini" id="histBtn" aria-label="المحادثات السابقة" title="المحادثات السابقة">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="14" y2="17"/></svg>
-    </button>
-    <button class="mini" id="pcLayoutBtn" type="button" aria-label="تبديل عرض الكمبيوتر (PC) / الهاتف" title="تبديل عرض الكمبيوتر (PC) / الهاتف">🖥️</button>
+  <header class="top">
+    <button class="mini" id="histBtn" aria-label="القائمة" title="القائمة"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/></svg></button>
+    <button id="mname" type="button" aria-haspopup="listbox" aria-expanded="false" title="تبديل الموديل">Gemini</button>
+    <button class="mini" id="newTop" type="button" aria-label="محادثة جديدة" title="محادثة جديدة"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+  </header>
+  <section class="hero" id="hero">
     <div class="botwrap" id="botBox"></div>
     <div id="say"></div>
-    <div class="toprow">
-      <div id="mname" title="تبديل الموديل">Gemini</div>
-    </div>
-  </div>
+  </section>
 
   <main id="msgs"></main>
 
-  <div class="floating off" id="floating"></div>
   <button class="tob off" id="toBottom" aria-label="النزول لآخر رسالة" title="النزول لآخر رسالة">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
   </button>
   <button id="rcFab" type="button" hidden aria-label="حالة نماذج Ryn code" title="Ryn code: الشغّال وحد الاستخدام">💻<i class="dot"></i></button>
-  <div id="sheet" hidden></div>
+  <div id="sheet" hidden role="listbox"></div>
+
+  <div id="plusBack"></div>
+  <section id="plusSheet" aria-label="إضافة">
+    <div class="grab"></div>
+    <div class="tiles">
+      <button type="button" class="tile" id="imgBtn" aria-label="رفع صورة" title="رفع صورة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 9"/></svg><span>الصور</span></button>
+      <button type="button" class="tile" id="camBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span>الكاميرا</span></button>
+      <button type="button" class="tile" id="docBtn" aria-label="رفع ملف" title="رفع ملف"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>الملفات</span></button>
+    </div>
+    <div class="prows">
+      <button type="button" class="prow" id="rowImg" data-act="mkimg" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span class="pt"><b>إنشاء الصور</b><small>رسم وتعديل الصور</small></span></button>
+      <button type="button" class="prow" data-act="ultra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg><span class="pt"><b>RYN Ultra</b><small>فريق الذكاء الاصطناعي</small></span></button>
+      <button type="button" class="prow" data-act="classic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span class="pt"><b>محادثة صوتية كلاسيكية</b><small>أسمعك وأجاوبك بصوت Ryn</small></span></button>
+    </div>
+    <input type="file" id="imgFile" hidden accept="image/*" multiple>
+    <input type="file" id="camFile" hidden accept="image/*" capture="environment">
+    <input type="file" id="docFile" hidden multiple>
+  </section>
 
   <div id="chip" hidden><span id="chipName"></span><button id="chipX" aria-label="حذف المرفق">✕</button></div>
 
+  <div class="modes" id="modes" role="tablist" aria-label="النمط">
+    <button type="button" role="tab" id="modeChat" class="on" aria-selected="true">محادثة</button>
+    <button type="button" role="tab" id="modeTask" aria-selected="false">مهمة</button>
+  </div>
+
   <footer>
-    <button class="dbtn" id="plus" aria-label="اختيار موديل" title="اختيار موديل">
-      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-    </button>
-    <div class="pill">
-      <textarea id="inp" rows="1" placeholder="اكتب رسالة..."></textarea>
-      <div class="ups">
-        <button class="ib" id="micBtn" aria-label="تسجيل صوت" title="تسجيل صوت">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
-        </button>
-        <button class="ib" id="imgBtn" aria-label="رفع صورة" title="رفع صورة">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-        </button>
-        <button class="ib" id="docBtn" aria-label="رفع ملف" title="رفع ملف">
-          <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-        </button>
-      </div>
-      <input type="file" id="imgFile" hidden accept="image/*" multiple>
-      <input type="file" id="docFile" hidden multiple>
+    <div class="cmp" id="cmp">
+      <button class="dbtn" id="plus" type="button" aria-label="إضافة" title="إضافة" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+      <textarea id="inp" rows="1" placeholder="اسأل __APP_NAME__"></textarea>
+      <button class="ib" id="micBtn" type="button" aria-label="تسجيل صوت" title="تسجيل صوت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
+      <button class="vcbtn" id="vcBtn" type="button" aria-label="دردشة صوتية" title="دردشة صوتية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="10" x2="5" y2="14"/><line x1="9" y1="6" x2="9" y2="18"/><line x1="13" y1="3" x2="13" y2="21"/><line x1="17" y1="8" x2="17" y2="16"/><line x1="21" y1="11" x2="21" y2="13"/></svg></button>
+      <button class="dbtn" id="send" type="button" aria-label="إرسال" title="إرسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
     </div>
-    <button class="dbtn" id="send" aria-label="إرسال" title="إرسال">
-      <svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-    </button>
   </footer>
 
   <div id="scrim" hidden></div>
   <aside class="drawer" id="drawer" aria-label="المحادثات السابقة">
-    <div class="dh"><b>القائمة</b><button id="dClose" aria-label="إغلاق">✕</button></div>
-    <div class="dquick">
-      <button id="memBtn" type="button" title="تخصيص: ذاكرة ومهارات Ryn code">🎛️ تخصيص <span id="memCnt">0</span></button>
-      <button id="mEmo" type="button">💗 المشاعر: طافي</button>
+    <div class="dh">
+      <b class="dtitle">__APP_NAME__</b>
+      <button id="langBtn" type="button" aria-label="Switch language" title="التبديل بين العربية والإنجليزية">🌐 ترجمة</button>
+      <button id="dSearchTog" type="button" aria-label="بحث" title="بحث"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg></button>
+      <button id="dClose" type="button" aria-label="إغلاق" title="إغلاق"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg></button>
     </div>
-    <div class="dsec">💬 المحادثات</div>
-    <button class="dnew" id="dNew">＋ محادثة جديدة</button>
     <div class="dsearch" id="dSearchBox">
       <i>🔍</i>
       <input type="search" id="dSearch" placeholder="ابحث بالعناوين والرسائل..." autocomplete="off">
       <span class="dcnt" id="dCnt">0</span>
       <button id="dSearchX" aria-label="مسح البحث">✕</button>
     </div>
+    <div class="dquick">
+      <button id="memBtn" type="button" title="تخصيص: ذاكرة ومهارات Ryn code">🎛️ تخصيص <span id="memCnt">0</span></button>
+      <button id="mEmo" type="button">💗 المشاعر: طافي</button>
+    </div>
+    <div class="dsec">المحادثات</div>
     <div id="dList"></div>
-    <div class="dsubbar">
-      <button type="button" id="menuBtn" aria-label="الإعدادات" aria-expanded="false">⚙️ الإعدادات</button>
-      <button id="langBtn" type="button" aria-label="Switch language" title="التبديل بين العربية والإنجليزية">🌐 ترجمة</button>
+    <div class="dfoot" id="dFoot">محفوظة على هالجهاز (حتى 100 محادثة)</div>
+    <div class="dbar">
+      <button id="menuBtn" type="button" class="gear" aria-label="الإعدادات" title="الإعدادات" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button class="dnew" id="dNew" type="button"><span>محادثة</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
     </div>
       <div id="menu" hidden>
     <div class="d-actions">
@@ -1104,7 +1250,6 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
       <input type="file" id="dImpConvFile" hidden accept=".json,application/json">
       <button type="button" class="dquota-btn" id="dQuotaBtn">📊 حدود النماذج وفحص النظام</button>
     </div>
-    <button id="mNew">✨ محادثة جديدة</button>
     <button id="mVoiceStudio">🗣️ اختيار الصوت العربي (نبرة الكلمات)</button>
     <button id="mFix">🐞 تصحيح كود</button>
     <button id="mAdl">⬇️ تنزيل الكود تلقائياً: شغّال</button>
@@ -1120,7 +1265,6 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
       <i data-t="green" style="background:linear-gradient(135deg,#10b981,#00ff9d);color:#10b981" title="أخضر"></i>
     </div>
   </div>
-    <div class="dfoot" id="dFoot">محفوظة على هالجهاز (حتى 100 محادثة)</div>
   </aside>
 </div>
 
@@ -1153,7 +1297,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
         <li>🐞 <b>تصحيح الكود</b>: فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه.</li>
         <li>🎙️ <b>تسجيل صوت</b> بيتحوّل لنص، و⬇️ <b>الكود بينزل بملف</b> تلقائياً.</li>
         <li>💬 <b>كل النماذج المجانية بمكان واحد</b>: Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1.</li>
-        <li>💻 <b>Ryn code</b>: سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف؛ بيشتغل بأقوى نموذج متاح وبيتحوّل تلقائياً للي بعدو لما يخلص حدّو. زر عائم بيعرض الشغّال وحدّ كل نموذج.</li>
+        <li>💻 <b>Ryn code</b>: نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار.</li>
         <li>🎨 <b>توليد صور</b> واقعية حسب وصفك.</li>
         <li>🌐 <b>إنترنت</b>: بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع.</li>
         <li>📎 <b>بيقرا الصور والملفات</b> (PDF وغيره).</li>
@@ -1386,7 +1530,9 @@ function setBot(state,ms){
 }
 function say(t){
   clearInterval(sayT);const el=$('#say');el.textContent='';let i=0;
-  sayT=setInterval(()=>{el.textContent=t.slice(0,++i);if(i>=t.length)clearInterval(sayT)},26);
+  let full=t;try{full=rynFull(t)}catch(e){}
+  const ch=Array.from(full);   /* حرف حرف بدون قص الإيموجي، والنص بيترجم كامل قبل الكتابة */
+  sayT=setInterval(()=>{el.textContent=ch.slice(0,++i).join('');if(i>=ch.length)clearInterval(sayT)},26);
 }
 const IDLE=['أهلاً! اسألني أي شي 🤖','جاهز للمساعدة 💚','ارفع صورة وبشوفها 👀','اطلب كود وبكتبه 💻','عندك ملف؟ ارفعه وبقراه 📎'];
 let idleN=0;
@@ -2370,12 +2516,13 @@ function drawDrawer(){
   $('#dCnt').textContent=list.length;
   $('#dList').innerHTML=list.length?list.map(c=>'<div class="ci'+(c.id===store.cur?' on':'')+'" data-id="'+c.id+'"><div class="t"><b>'+hl(c.title,q)+'</b><small>'+ago(c.ts)+' · '+c.msgs.filter(m=>m.role!=='sys').length+' رسالة</small>'+(q?'<small class="sn">'+esc(chatSnip(c,q))+'</small>':'')+'</div><button data-del="'+c.id+'" aria-label="حذف">🗑️</button></div>').join(''):'<div class="dempty">ما في محادثة بهذا البحث 🔍<br>جرّب كلمة تانية</div>';
 }
-function openDrawer(){drawDrawer();$('#scrim').hidden=false;$('#drawer').classList.add('on')}
-function closeDrawer(){$('#drawer').classList.remove('on');$('#scrim').hidden=true}
+function openDrawer(){drawDrawer();$('#scrim').hidden=false;$('#drawer').classList.add('on');$('#drawer').classList.toggle('searching',!!chatQ)}
+function closeDrawer(){$('#drawer').classList.remove('on');$('#scrim').hidden=true;$('#menu').hidden=true}
 $('#lb').onclick=e=>{if(!e.target.closest('#lbSave'))$('#lb').hidden=true};
 $('#histBtn').onclick=e=>{e.stopPropagation();openDrawer()};
 $('#dClose').onclick=closeDrawer;$('#scrim').onclick=closeDrawer;
 $('#dNew').onclick=()=>newChat(false);
+$('#newTop').onclick=()=>newChat(false);
 $('#dList').addEventListener('click',e=>{
   const d=e.target.closest('[data-del]');if(d){e.stopPropagation();delChat(d.dataset.del);return}
   const c=e.target.closest('.ci');if(c)switchChat(c.dataset.id);
@@ -2389,6 +2536,7 @@ function setChatQ(v){
 dSearch.addEventListener('input',()=>setChatQ(dSearch.value));
 dSearch.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();setChatQ('')}});
 $('#dSearchX').onclick=()=>{setChatQ('');dSearch.focus()};
+$('#dSearchTog').onclick=()=>{const o=$('#drawer').classList.toggle('searching');if(o)setTimeout(()=>dSearch.focus(),60);else setChatQ('')};
 
 const toBottom=$('#toBottom');
 const atBottom=()=>msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight<140;
@@ -2422,7 +2570,7 @@ let reveal=null;
 function render(){
   const ms=M();
   if(!ms.length){
-    msgs.innerHTML='<div class="hint">أهلاً فيك 👋<br><b>اسأل أي سؤال</b>، أو ارفع صورة 📷 أو ملف 📎،<br>أو اطلب كود وبيتكتب تلقائياً.</div>';
+    msgs.innerHTML='<div class="hint"><h1>جاهز متى شئت</h1><p>اسأل أي سؤال، أو ارفع صورة 📷 أو ملف 📎، أو اطلب كود وبيتكتب تلقائياً.</p></div>';
     return;
   }
   const lastUser=ms.map(m=>m.role).lastIndexOf('user');
@@ -2494,7 +2642,7 @@ let curJob=null,aborted=false,wakeLockObj=null,wakePollResolver=null;
 const ACTIVE_JOB_LS='ryn_active_job_v1';
 const SEND_ICON=sendBtn.innerHTML;
 const STOP_ICON='<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>';
-function setSendMode(b){sendBtn.innerHTML=b?STOP_ICON:SEND_ICON;sendBtn.classList.toggle('stop',b);sendBtn.title=b?'إلغاء':'إرسال';sendBtn.setAttribute('aria-label',b?'إلغاء':'إرسال')}
+function setSendMode(b){sendBtn.innerHTML=b?STOP_ICON:SEND_ICON;sendBtn.classList.toggle('stop',b);sendBtn.title=b?'إلغاء':'إرسال';sendBtn.setAttribute('aria-label',b?'إلغاء':'إرسال');syncComposer()}
 function shrink(src,max){return new Promise(res=>{const im=new Image();im.onload=()=>{const sc=Math.min(1,max/Math.max(im.width,im.height));
   const cv=document.createElement('canvas');cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);
   cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);res(cv.toDataURL('image/jpeg',0.82))};im.onerror=()=>res(src);im.src=src})}
@@ -2690,7 +2838,9 @@ async function send(){
 sendBtn.onclick=()=>{busy?cancelRequest():send()};
 const fine=matchMedia('(pointer:fine)').matches;
 inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&(fine||e.ctrlKey)){e.preventDefault();send()}});
-function grow(){inp.style.height='auto';inp.style.height=Math.min(inp.scrollHeight,120)+'px';inp.style.overflowY=inp.scrollHeight>120?'auto':'hidden'}
+function grow(){inp.style.height='auto';inp.style.height=Math.min(inp.scrollHeight,120)+'px';inp.style.overflowY=inp.scrollHeight>120?'auto':'hidden';syncComposer()}
+/* زر الإرسال بيظهر بس إذا في نص/مرفق/طلب شغّال، غير هيك بيظهر زر الدردشة الصوتية */
+function syncComposer(){const f=document.querySelector('footer');if(f)f.classList.toggle('typing',busy||!!inp.value.trim()||!$('#chip').hidden)}
 let typT=null;
 inp.addEventListener('input',()=>{grow();if(!busy){setBot('typing');clearTimeout(typT);typT=setTimeout(()=>{if(!busy)setBot('idle')},1400)}});
 
@@ -2759,14 +2909,16 @@ $('#imgBtn').onclick=()=>$('#imgFile').click();
 $('#docBtn').onclick=()=>$('#docFile').click();
 $('#imgFile').onchange=e=>{const fs=Array.from(e.target.files);e.target.value='';uploadMany(fs,true)};
 $('#docFile').onchange=e=>{const fs=Array.from(e.target.files);e.target.value='';uploadMany(fs,false)};
+$('#camBtn').onclick=()=>$('#camFile').click();
+$('#camFile').onchange=e=>{const fs=Array.from(e.target.files);e.target.value='';uploadMany(fs,true)};
 inp.addEventListener('paste',e=>{const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(x=>x.type.startsWith('image/'));
   if(it){e.preventDefault();upload(it.getAsFile(),true)}});
 function showChip(name,img,thumb){
   if(img&&thumb){$('#chipName').innerHTML='<img class="cthumb" src="'+thumb+'" alt="">🖼️ '+esc(name||'صورة مرفقة')+' (10 دقايق)'}
   else{$('#chipName').textContent=img?'🖼️ صورة مرفقة (10 دقايق)':('📎 '+name+' (30 دقيقة)')}
-  $('#chip').hidden=false;
+  $('#chip').hidden=false;syncComposer();
 }
-function hideChip(){$('#chip').hidden=true;pendingThumb=null;pendingFile=null}
+function hideChip(){$('#chip').hidden=true;pendingThumb=null;pendingFile=null;syncComposer()}
 async function clearFile(){try{await api('/api/clearfile',{method:'POST'})}catch(e){}hideChip()}
 $('#chipX').onclick=clearFile;
 
@@ -2818,48 +2970,65 @@ $('#mFix').onclick=()=>{
 };
 
 /* ===== القائمة والموديلات ===== */
-$('#menuBtn').onclick=e=>{e.stopPropagation();$('#menu').hidden=!$('#menu').hidden};
-document.addEventListener('click',e=>{if(!e.target.closest('#menu'))$('#menu').hidden=true;
-  if(!e.target.closest('#sheet,#floating,#plus,#mname'))$('#sheet').hidden=true});
-$('#mNew').onclick=()=>{$('#menu').hidden=true;newChat(false)};
+$('#menuBtn').onclick=e=>{e.stopPropagation();const open=$('#menu').hidden;$('#menu').hidden=!open;$('#menuBtn').setAttribute('aria-expanded',open?'true':'false')};
+document.addEventListener('click',e=>{
+  if(!e.target.closest('#menu')){$('#menu').hidden=true;$('#menuBtn').setAttribute('aria-expanded','false')}
+  if(!e.target.closest('#sheet,#mname'))closeSheet();
+});
 $('#mFile').onclick=clearFile;
 $('#mOut').onclick=async()=>{try{await api('/api/logout',{method:'POST'})}catch(e){}showLogin()};
-$('#plus').onclick=e=>{e.stopPropagation();$('#sheet').hidden=true;$('#floating').classList.toggle('off')};
-$('#mname').onclick=e=>{e.stopPropagation();$('#floating').classList.add('off');openSheet()};
-function drawFloating(){
-  const f=o=>o?'<button class="dia'+(current===o.id?' on':'')+'" data-m="'+esc(o.id)+'">':'';
-  const img=models.find(o=>o.id==='img:flux'),gem=models.find(o=>o.id==='gemini'),qw=models.find(o=>o.id==='code');
-  let h='';
-  if(img)h+=f(img)+'<span>رسم<br>🎨</span></button>';
-  if(gem)h+=f(gem)+'<span>Gemini</span></button>';
-  if(qw)h+=f(qw)+'<span>Ryn<br>code</span></button>';
-  h+='<button class="dia ultra-launch" data-m="__ryn_ultra" title="RYN Ultra · فريق الذكاء الاصطناعي"><span>🤖<br>RYN Ultra</span></button>';
-  h+='<button class="dia" data-m="__gemini_live" title="Gemini Live: محادثة حية مباشرة (متل ChatGPT)"><span>Gemini<br>Live ✨</span></button>';
-  h+='<button class="dia" data-m="__live_voice" title="محادثة صوتية حية مع الروبوت"><span>Live<br>Voice 🎙️</span></button>';
-  if(models.length>2)h+='<button class="dia" data-m="__all"><span>كل<br>الموديلات</span></button>';
-  $('#floating').innerHTML=h;
+
+/* قائمة النماذج: بتنفتح من اسم الموديل فوق (متل Gemini) */
+function closeSheet(){$('#sheet').hidden=true;$('#mname').setAttribute('aria-expanded','false')}
+function openSheet(){
+  closePlus();
+  $('#sheet').innerHTML=models.map(o=>'<button type="button" role="option" class="'+(o.id===current?'on':'')+'" data-m="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.desc?'<small>'+esc(o.desc)+'</small>':'')+'</button>').join('');
+  $('#sheet').hidden=false;$('#mname').setAttribute('aria-expanded','true');
+}
+$('#mname').onclick=e=>{e.stopPropagation();$('#sheet').hidden?openSheet():closeSheet()};
+$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();closeSheet();setModel(b.dataset.m)});
+
+/* ورقة "+": صور / كاميرا / ملفات + أدوات Ryn */
+function openPlus(){closeSheet();$('#rowImg').hidden=!models.some(o=>o.id==='img:flux');$('#plusBack').classList.add('on');$('#plusSheet').classList.add('open');$('#plus').setAttribute('aria-expanded','true')}
+function closePlus(){$('#plusBack').classList.remove('on');$('#plusSheet').classList.remove('open');$('#plus').setAttribute('aria-expanded','false')}
+$('#plus').onclick=e=>{e.stopPropagation();$('#plusSheet').classList.contains('open')?closePlus():openPlus()};
+$('#plusBack').onclick=closePlus;
+$('#plusSheet').addEventListener('click',e=>{
+  const row=e.target.closest('.prow');
+  if(row){
+    const a=row.dataset.act;closePlus();
+    if(a==='mkimg')setModel('img:flux');
+    else if(a==='ultra')window.location.href='/ultra';
+    else if(a==='classic')startLiveVoiceChat('classic');
+    return;
+  }
+  if(e.target.closest('.tile'))closePlus();
+});
+$('#vcBtn').onclick=()=>startLiveVoiceChat('gemini');
+
+/* شريحتا "محادثة" و"مهمة": مهمة = Ryn code */
+const CODE_ID='code';
+let lastChatModel='gemini';try{lastChatModel=localStorage.getItem('ryn_last_chat_model')||'gemini'}catch(e){}
+function syncModeUi(){
+  const task=current===CODE_ID;
+  if(!task){lastChatModel=current;try{localStorage.setItem('ryn_last_chat_model',current)}catch(e){}}
+  $('#mname').textContent=label(current);
+  $('#modeTask').hidden=!models.some(o=>o.id===CODE_ID);
+  $('#modeChat').classList.toggle('on',!task);$('#modeChat').setAttribute('aria-selected',task?'false':'true');
+  $('#modeTask').classList.toggle('on',task);$('#modeTask').setAttribute('aria-selected',task?'true':'false');
   try{updateRcFab()}catch(e){}
 }
-function setPh(){inp.placeholder=current==='img:flux'?'RYN Visual Brain: أنشئ صورة أو ارفع صورة وعدّلها (خلفية، إضاءة، ملابس، حذف عنصر، ترميم)...':'اكتب رسالة...'}
-$('#floating').addEventListener('click',async e=>{
-  const b=e.target.closest('.dia');if(!b)return;e.stopPropagation();
-  const m=b.dataset.m;
-  if(m==='__ryn_ultra'){ $('#floating').classList.add('off'); window.location.href='/ultra'; return }
-  if(m==='__gemini_live'){$('#floating').classList.add('off');startLiveVoiceChat('gemini');return}
-  if(m==='__live_voice'){$('#floating').classList.add('off');startLiveVoiceChat('classic');return}
-  if(m==='__all'){$('#floating').classList.add('off');openSheet();return}
-  $('#floating').classList.add('off');setModel(m);
-});
-function openSheet(){
-  $('#sheet').innerHTML=models.map(o=>'<button class="'+(o.id===current?'on':'')+'" data-m="'+esc(o.id)+'"><b>'+esc(o.label)+'</b>'+(o.desc?'<small>'+esc(o.desc)+'</small>':'')+'</button>').join('');
-  $('#sheet').hidden=false;
+$('#modeChat').onclick=()=>{if(current===CODE_ID)setModel(models.some(o=>o.id===lastChatModel)?lastChatModel:'gemini')};
+$('#modeTask').onclick=()=>{if(current!==CODE_ID&&models.some(o=>o.id===CODE_ID))setModel(CODE_ID)};
+function setPh(){
+  const T=t=>{try{return rynTr(t)}catch(e){return t}};
+  inp.placeholder=current==='img:flux'?T('RYN Visual Brain: أنشئ صورة أو ارفع صورة وعدّلها (خلفية، إضاءة، ملابس، حذف عنصر، ترميم)...'):T('اسأل __APP_NAME__');
 }
-$('#sheet').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();$('#sheet').hidden=true;setModel(b.dataset.m)});
 async function setModel(id){
   try{
     const r=await api('/api/model',{method:'POST',body:JSON.stringify({id})});const d=await r.json();
     if(!r.ok){toast(d.error||'ما انبدّل');loadModels();return}
-    current=id;$('#mname').textContent=label(id);drawFloating();setPh();applyFx(id);
+    current=id;syncModeUi();setPh();applyFx(id);
     sfx.switchModel();setBot('happy',1200);say('تمام! صرت '+label(id));
   }catch(x){}
 }
@@ -2867,32 +3036,15 @@ async function loadModels(){
   try{
     const d=await (await api('/api/models')).json();
     models=d.options;current=d.current;hasGroq=!!d.groq;codeAuto=false;
-    $('#mname').textContent=label(current);drawFloating();setPh();applyFx(current);
+    syncModeUi();setPh();applyFx(current);
     if(d.file)showChip(d.file,!!d.file_image);
   }catch(e){}
 }
 
 
-/* ===== تبديل عرض متصفح الكمبيوتر (PC Widescreen) وعرض الهاتف بنفس الهوية ===== */
-let pcModePref=localStorage.getItem('ryn_layout')||'auto';
-function applyLayoutMode(m){
-  pcModePref=m;
-  try{localStorage.setItem('ryn_layout',m)}catch(e){}
-  if(m==='mobile'){document.documentElement.dataset.layout='mobile'}
-  else{delete document.documentElement.dataset.layout}
-  const btn=$('#pcLayoutBtn');
-  if(btn){
-    const isMob=document.documentElement.dataset.layout==='mobile';
-    btn.textContent=isMob?'🖥️':'📱';
-    btn.title=isMob?'التبديل إلى واجهة الكمبيوتر العريضة (PC)':'التبديل إلى واجهة الهاتف المدمجة';
-  }
-}
-applyLayoutMode(pcModePref);
-if($('#pcLayoutBtn'))$('#pcLayoutBtn').onclick=()=>{
-  const next=(document.documentElement.dataset.layout==='mobile')?'pc':'mobile';
-  applyLayoutMode(next);
-  toast(next==='mobile'?'📱 تم تفعيل عرض الهاتف المدمج':'🖥️ تم تفعيل واجهة الكمبيوتر العريضة (PC)');
-};
+/* ===== العرض تلقائي: هاتف أو كمبيوتر حسب عرض الشاشة (بدون زر تبديل) ===== */
+try{localStorage.removeItem('ryn_layout')}catch(e){}
+delete document.documentElement.dataset.layout;
 
 /* ===== محرك الأصوات التقنية المستقبلية (Sci-Fi Futuristic Web Audio Synthesizer) ===== */
 let sfxOn=true;try{sfxOn=localStorage.getItem('ryn_sfx')!=='0'}catch(e){}
@@ -2963,7 +3115,7 @@ function paintSfx(){const el=$('#mSfx');if(el)el.textContent=sfxOn?'🔊 الأ�
 paintSfx();
 if($('#mSfx'))$('#mSfx').onclick=()=>{sfxOn=!sfxOn;try{localStorage.setItem('ryn_sfx',sfxOn?'1':'0')}catch(e){}paintSfx();if(sfxOn)sfx.switchModel();$('#menu').hidden=true;toast(sfxOn?'🔊 تم تفعيل الأصوات المستقبلية':'🔇 تم كتم الأصوات')};
 document.addEventListener('click',e=>{
-  const btn=e.target.closest('button,.dia,.ci,#mname,.themes i');
+  const btn=e.target.closest('button,.ci,#mname,.themes i');
   if(btn&&btn.id!=='send')sfx.click();
 });
 
@@ -3323,7 +3475,20 @@ const rynUiText={
  '🌐 ترجمة':['🌐 العربية','🌐 ترجمة'],
  'Live Voice Chat':['Live Voice Chat','المحادثة الصوتية الحية']
 };
-Object.assign(rynUiText,{"(PDF وغيره).": ["(PDF and more).", "(PDF وغيره)."], "0 معلومة": ["0 facts", "0 معلومة"], ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron": [": Gemini 2.5 Pro/Flash/2.0, GPT-OSS 120B/20B, Qwen3 32B/235B/Coder, DeepSeek R1/V3, Kimi K2, Llama 4 Maverick/Scout, Llama 3.3 70B, Gemma 3, Mistral/Codestral and Nemotron", ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron"], ": بيفرح وبيزعل وبتقدر تراضيه.": [": He can be happy or upset, and you can calm him down.", ": بيفرح وبيزعل وبتقدر تراضيه."], ": بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع.": [": He reads website links and YouTube videos, and searches and sends you links when you ask for a video or a site.", ": بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع."], ": دخول بكلمة سر، وملف التخصيص محفوظ على جهازك.": [": Sign in with a password; your profile is saved on your device.", ": دخول بكلمة سر، وملف التخصيص محفوظ على جهازك."], ": فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه.": [": Automatic syntax check; it fixes issues and verifies the corrected code before giving it to you.", ": فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه."], ": كتابة وشرح كود بكل اللغات، وبيقرا كود طويل وملفات ومشاريع zip كاملة.": [": Writes and explains code in every language, and reads long code, files and full zip projects.", ": كتابة وشرح كود بكل اللغات، وبيقرا كود طويل وملفات ومشاريع zip كاملة."], "Ryn code": ["Ryn code", "Ryn code"], "، أو ارفع صورة 📷 أو ملف 📎،": [", or upload a photo 📷 or a file 📎,", "، أو ارفع صورة 📷 أو ملف 📎،"], "أهلاً فيك 👋": ["Welcome 👋", "أهلاً فيك 👋"], "أو اطلب كود وبيتكتب تلقائياً.": ["or ask for code and it will be written automatically.", "أو اطلب كود وبيتكتب تلقائياً."], "إنترنت": ["Internet", "إنترنت"], "إنستغرام @haydar_xe": ["Instagram @haydar_xe", "إنستغرام @haydar_xe"], "احفظ نسخة كملف حقيقي على هاتفك أو استرجعها بأي وقت لو غيرت الجهاز أو المتصفح.": ["Save a copy as a real file on your phone and restore it anytime if you change your device or browser.", "احفظ نسخة كملف حقيقي على هاتفك أو استرجعها بأي وقت لو غيرت الجهاز أو المتصفح."], "اسأل أي سؤال": ["Ask any question", "اسأل أي سؤال"], "اشترك · تواصل": ["Subscribe · Contact", "اشترك · تواصل"], "الكود بينزل بملف": ["Code downloads as a file", "الكود بينزل بملف"], "المحادثات": ["Chats", "المحادثات"], "الموديلات": ["Models", "الموديلات"], "الموقع: تخزين الجهاز المحلي (IndexedDB / LocalStorage) · الحجم: 0 KB · آخر نسخ احتياطي: لم يتم بعد · لا يتم حفظ الذاكرة الشخصية على السيرفر.": ["Site: local device storage (IndexedDB / LocalStorage) · Size: 0 KB · Last backup: not yet · Personal memory is never saved on the server.", "الموقع: تخزين الجهاز المحلي (IndexedDB / LocalStorage) · الحجم: 0 KB · آخر نسخ احتياطي: لم يتم بعد · لا يتم حفظ الذاكرة الشخصية على السيرفر."], "برمجة": ["Coding", "برمجة"], "بيتحوّل لنص، و⬇️": ["is converted to text, and ⬇️", "بيتحوّل لنص، و⬇️"], "بيقرا الصور والملفات": ["Reads images and files", "بيقرا الصور والملفات"], "تابعني ←": ["Follow me →", "تابعني ←"], "تحت أي رسالة وفي وضع": ["under any message and in", "تحت أي رسالة وفي وضع"], "تحدث مباشرة وكأنك تحكي مع صديقك...": ["Talk directly, as if you're chatting with a friend...", "تحدث مباشرة وكأنك تحكي مع صديقك..."], "تسجيل صوت": ["Voice recording", "تسجيل صوت"], "تصحيح الكود": ["Fix code", "تصحيح الكود"], "تعذر تشغيل الفحص الشامل.": ["Couldn't run the full check.", "تعذر تشغيل الفحص الشامل."], "تعذر جلب حدود الاستخدام حالياً.": ["Couldn't load usage limits right now.", "تعذر جلب حدود الاستخدام حالياً."], "تلقائياً.": ["automatically.", "تلقائياً."], "توليد صور": ["Image generation", "توليد صور"], "جرّب كلمة تانية": ["Try another word", "جرّب كلمة تانية"], "حفظ التخصيص على الجهاز ✅": ["Profile saved on device ✅", "حفظ التخصيص على الجهاز ✅"], "خاص": ["Private", "خاص"], "دخول": ["Sign in", "دخول"], "رسم": ["Draw", "رسم"], "سرعة القراءة:": ["Reading speed:", "سرعة القراءة:"], "عم أسمعك... احكي براحتك 🎙️": ["I'm listening... go ahead 🎙️", "عم أسمعك... احكي براحتك 🎙️"], "كل": ["All", "كل"], "كل النماذج المجانية بمكان واحد": ["All free models in one place", "كل النماذج المجانية بمكان واحد"], "لا توجد بيانات حالياً.": ["No data right now.", "لا توجد بيانات حالياً."], "ما في محادثة بهذا البحث 🔍": ["No chat matches this search 🔍", "ما في محادثة بهذا البحث 🔍"], "محفوظة على هالجهاز (حتى 100 محادثة)": ["Saved on this device (up to 100 chats)", "محفوظة على هالجهاز (حتى 100 محادثة)"], "مساعد برمجي بالذكاء الاصطناعي بالعربي: بيكتب الكود وبيصلّحو وبيشرحو، وبيجاوب كمان على أي سؤال عام.": ["An Arabic AI coding assistant: it writes, fixes and explains code, and also answers any general question.", "مساعد برمجي بالذكاء الاصطناعي بالعربي: بيكتب الكود وبيصلّحو وبيشرحو، وبيجاوب كمان على أي سؤال عام."], "مساعدك البرمجي الذكي: كود وتحليل وأي سؤال": ["Your smart coding assistant: code, analysis and any question", "مساعدك البرمجي الذكي: كود وتحليل وأي سؤال"], "ملف مرفق 📎": ["Attached file 📎", "ملف مرفق 📎"], "من تطوير": ["Developed by", "من تطوير"], "نسخ": ["Copy", "نسخ"], "نسخ الرد": ["Copy reply", "نسخ الرد"], "واقعية حسب وصفك.": ["realistic, based on your description.", "واقعية حسب وصفك."], "وضع المشاعر": ["Emotions mode", "وضع المشاعر"], "يُستخدم هذا الصوت عند الضغط على": ["This voice is used when you press", "يُستخدم هذا الصوت عند الضغط على"], "ℹ️ تعرّف على __APP_NAME__ · موقع خاص بكلمة سر": ["ℹ️ Learn about __APP_NAME__ · private site with a password", "ℹ️ تعرّف على __APP_NAME__ · موقع خاص بكلمة سر"], "ℹ️ عن __APP_NAME__": ["ℹ️ About __APP_NAME__", "ℹ️ عن __APP_NAME__"], "⚙️ الإعدادات والأدوات": ["⚙️ Settings & tools", "⚙️ الإعدادات والأدوات"], "⚡ جاري جلب إحصائيات وحدود النماذج...": ["⚡ Loading model statistics and limits...", "⚡ جاري جلب إحصائيات وحدود النماذج..."], "⚡ حمدان — خليجي إماراتي": ["⚡ Hamdan — Gulf Emirati", "⚡ حمدان — خليجي إماراتي"], "✏️ تعديل": ["✏️ Edit", "✏️ تعديل"], "✨ محادثة جديدة": ["✨ New chat", "✨ محادثة جديدة"], "⬇️ تنزيل الكود تلقائياً: شغّال": ["⬇️ Auto-download code: on", "⬇️ تنزيل الكود تلقائياً: شغّال"], "＋ محادثة جديدة": ["＋ New chat", "＋ محادثة جديدة"], "🇪🇬 عربي مصري (ar-EG)": ["🇪🇬 Egyptian Arabic (ar-EG)", "🇪🇬 عربي مصري (ar-EG)"], "🇸🇦 عربي فصيح (ar-SA)": ["🇸🇦 Modern Standard Arabic (ar-SA)", "🇸🇦 عربي فصيح (ar-SA)"], "🇸🇾 عربي شامي (ar-SY)": ["🇸🇾 Levantine Arabic (ar-SY)", "🇸🇾 عربي شامي (ar-SY)"], "🌊 ليلى — شامية ساحلية/لبنانية (سلسة وحيوية)": ["🌊 Layla — coastal Levantine/Lebanese (smooth and lively)", "🌊 ليلى — شامية ساحلية/لبنانية (سلسة وحيوية)"], "🌍 لغة التعرّف الصوتي (ASR):": ["🌍 Speech recognition language (ASR):", "🌍 لغة التعرّف الصوتي (ASR):"], "🌐 تلقائي (Auto-Detect)": ["🌐 Auto-detect", "🌐 تلقائي (Auto-Detect)"], "🌲 رامي — شامي ساحلي/لبناني (هادئ وعفوي)": ["🌲 Rami — coastal Levantine/Lebanese (calm and natural)", "🌲 رامي — شامي ساحلي/لبناني (هادئ وعفوي)"], "🌷 أماني — شامية دمشقية (دافئة وناعمة)": ["🌷 Amani — Damascene Levantine (warm and soft)", "🌷 أماني — شامية دمشقية (دافئة وناعمة)"], "🌸 سلمى — مصرية معبّرة": ["🌸 Salma — expressive Egyptian", "🌸 سلمى — مصرية معبّرة"], "🌿 سناء — شامية أردنية (قريبة ودافئة)": ["🌿 Sanaa — Jordanian Levantine (close and warm)", "🌿 سناء — شامية أردنية (قريبة ودافئة)"], "🎙️ اختر شخصية وصوت Ryn المفضل": ["🎙️ Choose your favorite Ryn voice and personality", "🎙️ اختر شخصية وصوت Ryn المفضل"], "🎙️ ليث — شامي دمشقي (شبابي طبيعي وسلس)": ["🎙️ Laith — Damascene Levantine (young, natural and smooth)", "🎙️ ليث — شامي دمشقي (شبابي طبيعي وسلس)"], "🎧 شاكر — مصري ودود": ["🎧 Shaker — friendly Egyptian", "🎧 شاكر — مصري ودود"], "🎨 توليد صور": ["🎨 Image generation", "🎨 توليد صور"], "🐞 تصحيح كود": ["🐞 Fix code", "🐞 تصحيح كود"], "👤 اسمك وملف تخصيصك": ["👤 Your name and profile", "👤 اسمك وملف تخصيصك"], "💗 وضع المشاعر: طافي": ["💗 Emotions mode: off", "💗 وضع المشاعر: طافي"], "💡 فينك تضيف هون يدوياً، أو تقول بالشات «تذكر أني...» وبيحفظها تلقائياً!": ["💡 You can add facts here manually, or say «remember that...» in the chat and it will be saved automatically!", "💡 فينك تضيف هون يدوياً، أو تقول بالشات «تذكر أني...» وبيحفظها تلقائياً!"], "💻 برمجة": ["💻 Coding", "💻 برمجة"], "💾 تنزيل المحادثة الحالية (JSON/MD)": ["💾 Download current chat (JSON/MD)", "💾 تنزيل المحادثة الحالية (JSON/MD)"], "💾 تنزيل الملف للهاتف": ["💾 Download file to phone", "💾 تنزيل الملف للهاتف"], "💾 حفظ الصورة": ["💾 Save image", "💾 حفظ الصورة"], "📂 استيراد / استعادة محادثة": ["📂 Import / restore chat", "📂 استيراد / استعادة محادثة"], "📂 رفع ملف من الهاتف": ["📂 Upload file from phone", "📂 رفع ملف من الهاتف"], "📊 حدود النماذج وفحص المنظومة": ["📊 Model limits & system check", "📊 حدود النماذج وفحص المنظومة"], "📊 حدود النماذج وفحص النظام": ["📊 Model limits & system check", "📊 حدود النماذج وفحص النظام"], "📌 ذكريات محفوظة على هاتفك": ["📌 Memories saved on your phone", "📌 ذكريات محفوظة على هاتفك"], "📎 حذف الملف المرفق": ["📎 Remove attached file", "📎 حذف الملف المرفق"], "📖 زارية — فصيحة هادئة": ["📖 Zarya — calm Modern Standard Arabic", "📖 زارية — فصيحة هادئة"], "📦 تصدير كل المحادثات (Export All)": ["📦 Export all chats (Export All)", "📦 تصدير كل المحادثات (Export All)"], "📱 ملف الذاكرة على جهازك (.json)": ["📱 Memory file on your device (.json)", "📱 ملف الذاكرة على جهازك (.json)"], "📸 تواصل · إنستغرام @haydar_xe": ["📸 Contact · Instagram @haydar_xe", "📸 تواصل · إنستغرام @haydar_xe"], "🔊 استماع": ["🔊 Listen", "🔊 استماع"], "🔊 الأصوات المستقبلية: شغّالة": ["🔊 Future sounds: on", "🔊 الأصوات المستقبلية: شغّالة"], "🔊 تجربة الصوت المختار الآن": ["🔊 Test the selected voice now", "🔊 تجربة الصوت المختار الآن"], "🔊 قراءة تلقائية لردود Ryn (Auto-Read)": ["🔊 Auto-read Ryn's replies (Auto-Read)", "🔊 قراءة تلقائية لردود Ryn (Auto-Read)"], "🔍 جاري فحص جميع الأنظمة الـ 10...": ["🔍 Checking all 10 systems...", "🔍 جاري فحص جميع الأنظمة الـ 10..."], "🗣️ اختيار الصوت العربي (نبرة الكلمات)": ["🗣️ Arabic voice selection (word tone)", "🗣️ اختيار الصوت العربي (نبرة الكلمات)"], "🗣️ اختيار الصوت العربي وسرعة النطق": ["🗣️ Arabic voice and speaking speed", "🗣️ اختيار الصوت العربي وسرعة النطق"], "🗣️ تغيير الصوت": ["🗣️ Change voice", "🗣️ تغيير الصوت"], "🚪 تسجيل خروج": ["🚪 Sign out", "🚪 تسجيل خروج"], "🟢 Memory is local — الذاكرة محلية على جهازك فقط": ["🟢 Memory is local — stored on your device only", "🟢 Memory is local — الذاكرة محلية على جهازك فقط"], "🦁 حامد — فصيح جهوري قوي": ["🦁 Hamed — strong, booming Modern Standard Arabic", "🦁 حامد — فصيح جهوري قوي"], "🦅 تيم — شامي أردني (رزين وواضح)": ["🦅 Tim — Jordanian Levantine (calm and clear)", "🦅 تيم — شامي أردني (رزين وواضح)"], "🧠 ذاكرتي": ["🧠 My memory", "🧠 ذاكرتي"], "🧠 ملف التخصيص والذاكرة": ["🧠 Profile & memory", "🧠 ملف التخصيص والذاكرة"], "🧠 ملف التخصيص وذاكرة جهازك المحلية": ["🧠 Profile & your device's local memory", "🧠 ملف التخصيص وذاكرة جهازك المحلية"], "🧪 فحص شامل للتأكد أن كل الأنظمة الـ 10 شغّالة": ["🧪 Full check to confirm all 10 systems are running", "🧪 فحص شامل للتأكد أن كل الأنظمة الـ 10 شغّالة"], "Gemini Live: محادثة حية مباشرة (متل ChatGPT)": ["Gemini Live: live direct conversation (like ChatGPT)", "Gemini Live: محادثة حية مباشرة (متل ChatGPT)"], "RYN Ultra · فريق الذكاء الاصطناعي": ["RYN Ultra · AI team", "RYN Ultra · فريق الذكاء الاصطناعي"], "أخضر": ["Green", "أخضر"], "أزرق": ["Blue", "أزرق"], "أضف معلومة يتذكرها عنك دايماً...": ["Add a fact to always remember about you...", "أضف معلومة يتذكرها عنك دايماً..."], "إرسال": ["Send", "إرسال"], "إضافة": ["Add", "إضافة"], "إغلاق": ["Close", "إغلاق"], "إنهاء المكالمة الصوتية والعودة للدردشة": ["End voice call and return to chat", "إنهاء المكالمة الصوتية والعودة للدردشة"], "ابحث بالعناوين والرسائل...": ["Search titles and messages...", "ابحث بالعناوين والرسائل..."], "اختيار موديل": ["Choose model", "اختيار موديل"], "اسمك أو لقبك (مثال: حيدر)": ["Your name or nickname (e.g. Haydar)", "اسمك أو لقبك (مثال: حيدر)"], "اضغط لتحميل الملف": ["Tap to download the file", "اضغط لتحميل الملف"], "اضغط للتحدث الآن أو مقاطعة الرد": ["Tap to speak now or interrupt the reply", "اضغط للتحدث الآن أو مقاطعة الرد"], "اكتب رسالة...": ["Type a message...", "اكتب رسالة..."], "التبديل بين العربية والإنجليزية": ["Switch between Arabic and English", "التبديل بين العربية والإنجليزية"], "القائمة": ["Menu", "القائمة"], "المحادثات السابقة": ["Previous chats", "المحادثات السابقة"], "النزول لآخر رسالة": ["Scroll to the latest message", "النزول لآخر رسالة"], "برتقالي": ["Orange", "برتقالي"], "بنفسجي": ["Purple", "بنفسجي"], "تابعني على إنستغرام": ["Follow me on Instagram", "تابعني على إنستغرام"], "تبديل الموديل": ["Switch model", "تبديل الموديل"], "تبديل عرض الكمبيوتر (PC) / الهاتف": ["Switch between desktop (PC) and phone layout", "تبديل عرض الكمبيوتر (PC) / الهاتف"], "حذف": ["Delete", "حذف"], "حذف المرفق": ["Remove attachment", "حذف المرفق"], "حذف من الجهاز": ["Delete from device", "حذف من الجهاز"], "رفع صورة": ["Upload image", "رفع صورة"], "رفع ملف": ["Upload file", "رفع ملف"], "صورة": ["Image", "صورة"], "كتم / تشغيل الميكروفون": ["Mute / unmute microphone", "كتم / تشغيل الميكروفون"], "كلمة السر": ["Password", "كلمة السر"], "كيف بتحب Ryn يجاوبك؟ شو اهتماماتك أو مجالك؟ (مثال: جاوبني باختصار، بهتم ببايثون وجافاسكربت...)": ["How would you like Ryn to answer? What are your interests or field? (e.g. answer briefly, I care about Python and JavaScript...)", "كيف بتحب Ryn يجاوبك؟ شو اهتماماتك أو مجالك؟ (مثال: جاوبني باختصار، بهتم ببايثون وجافاسكربت...)"], "محادثة صوتية حية مع الروبوت": ["Live voice chat with the robot", "محادثة صوتية حية مع الروبوت"], "مسح البحث": ["Clear search", "مسح البحث"], "ملف التخصيص وذاكرة الجهاز": ["Profile & device memory", "ملف التخصيص وذاكرة الجهاز"], "🔎 ابحث بالذاكرة...": ["🔎 Search memory...", "🔎 ابحث بالذاكرة..."], "Gemini Live ما اشتغل": ["Gemini Live didn't start", "Gemini Live ما اشتغل"], "Gemini Live مو متاح هلأ — فتحنا Live Voice": ["Gemini Live isn't available right now — opened Live Voice", "Gemini Live مو متاح هلأ — فتحنا Live Voice"], "التسجيل قصير": ["Recording is too short", "التسجيل قصير"], "الصق الكودك بين العلامتين (أو ارفع الملف بالمشبك 📎)": ["Paste your code between the markers (or attach the file with 📎)", "الصق الكودك بين العلامتين (أو ارفع الملف بالمشبك 📎)"], "المتصفح ما بيدعم تسجيل الصوت": ["Your browser doesn't support audio recording", "المتصفح ما بيدعم تسجيل الصوت"], "الملف مو صالح أو تالف ❌": ["The file is invalid or corrupted ❌", "الملف مو صالح أو تالف ❌"], "انضافت للذاكرة 🧠": ["Added to memory 🧠", "انضافت للذاكرة 🧠"], "انقطع جزء من الملف لأنه كبير جداً": ["Part of the file was cut because it's too large", "انقطع جزء من الملف لأنه كبير جداً"], "اننسخ ✅": ["Copied ✅", "اننسخ ✅"], "تخطّيت: ": ["Skipped: ", "تخطّيت: "], "تم استرجاع ملف التخصيص والذاكرة بنجاح 📂": ["Profile and memory restored successfully 📂", "تم استرجاع ملف التخصيص والذاكرة بنجاح 📂"], "تم الإلغاء": ["Cancelled", "تم الإلغاء"], "تم تنزيل ملف التخصيص والذاكرة على هاتفك 💾": ["Profile and memory file downloaded to your phone 💾", "تم تنزيل ملف التخصيص والذاكرة على هاتفك 💾"], "تم حفظ ملف التخصيص على جهازك ✅": ["Profile saved on your device ✅", "تم حفظ ملف التخصيص على جهازك ✅"], "عم أفرّغ الصوت...": ["Transcribing audio...", "عم أفرّغ الصوت..."], "فشل إرسال الصوت": ["Failed to send audio", "فشل إرسال الصوت"], "فشل الرفع: ": ["Upload failed: ", "فشل الرفع: "], "لازم تسمح للميكروفون": ["You need to allow the microphone", "لازم تسمح للميكروفون"], "ما قدرت أفتح الميكروفون (اسمح بالإذن من إعدادات المتصفح)": ["Couldn't open the microphone (allow permission in browser settings)", "ما قدرت أفتح الميكروفون (اسمح بالإذن من إعدادات المتصفح)"], "ما قدرت أقرا: ": ["Couldn't read: ", "ما قدرت أقرا: "], "يرجى السماح بإذن الميكروفون للمحادثة الصوتية": ["Please allow microphone permission for voice chat", "يرجى السماح بإذن الميكروفون للمحادثة الصوتية"], "⏹️ تم إيقاف القراءة الصوتية": ["⏹️ Voice reading stopped", "⏹️ تم إيقاف القراءة الصوتية"], "⚠️ الصوت الحقيقي ما اشتغل (": ["⚠️ Real voice didn't play (", "⚠️ الصوت الحقيقي ما اشتغل ("], "⚠️ الهاتف منع تشغيل الصوت: اضغط على الشاشة مرة وجرّب، وتأكد من صوت الوسائط": ["⚠️ The phone blocked audio playback: tap the screen once and try again, and check the media volume", "⚠️ الهاتف منع تشغيل الصوت: اضغط على الشاشة مرة وجرّب، وتأكد من صوت الوسائط"], "⚠️ تعذر تشغيل القراءة الصوتية": ["⚠️ Couldn't play voice reading", "⚠️ تعذر تشغيل القراءة الصوتية"], "⚠️ صوت المتصفح فشل: ": ["⚠️ Browser voice failed: ", "⚠️ صوت المتصفح فشل: "], "⚠️ مساحة تخزين المتصفح ممتلية: ما قدرت أحفظ الذاكرة، نزّل نسخة احتياطية أو امسح محادثات قديمة": ["⚠️ Browser storage is full: couldn't save memory. Download a backup or delete old chats", "⚠️ مساحة تخزين المتصفح ممتلية: ما قدرت أحفظ الذاكرة، نزّل نسخة احتياطية أو امسح محادثات قديمة"], "⚠️ هالمتصفح ما بيدعم القراءة الصوتية": ["⚠️ This browser doesn't support voice reading", "⚠️ هالمتصفح ما بيدعم القراءة الصوتية"], "⛔ تم رفض حفظ نص يحتوي على مفتاح سري أو كلمة مرور بالذاكرة": ["⛔ Refused to save text containing a secret key or password to memory", "⛔ تم رفض حفظ نص يحتوي على مفتاح سري أو كلمة مرور بالذاكرة"], "✅ الفحص الشامل: كل الأنظمة الـ 10 شغّالة 100%": ["✅ Full check: all 10 systems are running at 100%", "✅ الفحص الشامل: كل الأنظمة الـ 10 شغّالة 100%"], "✅ تم اختيار الصوت: ": ["✅ Voice selected: ", "✅ تم اختيار الصوت: "], "✅ تم استيراد المحادثة والتحقق منها (": ["✅ Chat imported and verified (", "✅ تم استيراد المحادثة والتحقق منها ("], "❌ ملف المحادثة غير صالح": ["❌ Invalid chat file", "❌ ملف المحادثة غير صالح"], "🎙️ عم أسجّل... اضغط الميكروفون مرة تانية للإيقاف": ["🎙️ Recording... tap the mic again to stop", "🎙️ عم أسجّل... اضغط الميكروفون مرة تانية للإيقاف"], "💾 جاري تنزيل المحادثة الحالية...": ["💾 Downloading current chat...", "💾 جاري تنزيل المحادثة الحالية..."], "📦 جاري تصدير أرشيف RYN_Conversations.zip...": ["📦 Exporting RYN_Conversations.zip archive...", "📦 جاري تصدير أرشيف RYN_Conversations.zip..."], "🔊 جاري توليد الصوت...": ["🔊 Generating audio...", "🔊 جاري توليد الصوت..."], "🧠 انحفظت معلومة جديدة بذاكرة جهازك": ["🧠 New fact saved to your device memory", "🧠 انحفظت معلومة جديدة بذاكرة جهازك"], ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1.": [": Gemini 2.5 Pro/Flash/2.0, GPT-OSS 120B/20B, Qwen3 32B/235B/Coder, DeepSeek R1/V3, Kimi K2, Llama 4 Maverick/Scout, Llama 3.3 70B, Gemma 3, Mistral/Codestral, Nemotron 253B and GLM Z1.", ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1."], "ℹ️ تعرّف على Ryn · موقع خاص بكلمة سر": ["ℹ️ Learn about Ryn · private site with a password", "ℹ️ تعرّف على Ryn · موقع خاص بكلمة سر"], "ℹ️ عن Ryn": ["ℹ️ About Ryn", "ℹ️ عن Ryn"], "انتهى صوت المتصفح": ["Browser audio ended", "انتهى صوت المتصفح"], "▶️ بدأ التشغيل فعلاً (لو ما سمعت: ارفع صوت الوسائط، وتأكد إنو الهاتف مو بوضع صامت للوسائط/البلوتوث)": ["▶️ Playback started (if you can't hear it: raise the media volume and make sure the phone isn't in silent mode for media/Bluetooth)", "▶️ بدأ التشغيل فعلاً (لو ما سمعت: ارفع صوت الوسائط، وتأكد إنو الهاتف مو بوضع صامت للوسائط/البلوتوث)"], "(10 دقايق)": ["(10 minutes)", "(10 دقايق)"], "(30 دقيقة)": ["(30 minutes)", "(30 دقيقة)"], "KB | النوع:": ["KB | Type:", "KB | النوع:"], "KB · آخر نسخ احتياطي:": ["KB · Last backup:", "KB · آخر نسخ احتياطي:"], "التوكنات:": ["Tokens:", "التوكنات:"], "السرعة:": ["Speed:", "السرعة:"], "المزود:": ["Provider:", "المزود:"], "خطأ:": ["Error:", "خطأ:"], "المتبقي:": ["Remaining:", "المتبقي:"], "ثانية)": ["seconds)", "ثانية)"], "حرف)": ["chars)", "حرف)"], "د": ["m", "د"], "رسالة)": ["messages)", "رسالة)"], "رسالة": ["messages", "رسالة"], "س": ["s", "س"], "صور 👀": ["images 👀", "صور 👀"], "طلب": ["request", "طلب"], "كود برمجي جاهز بالشات.": ["Code is ready in the chat.", "كود برمجي جاهز بالشات."], "معلومة محلية": ["Local fact", "معلومة محلية"], "ملفات 📎": ["Files 📎", "ملفات 📎"], "ملفات...": ["Files...", "ملفات..."], "يوم": ["day", "يوم"], "— رجعنا لـ Live Voice": ["— back to Live Voice", "— رجعنا لـ Live Voice"], "(رد فاضي)": ["(empty reply)", "(رد فاضي)"], ") — رح أقرأ بصوت الجهاز": [") — I'll read it with the device voice", ") — رح أقرأ بصوت الجهاز"], "1) طلب الصوت من السيرفر...": ["1) Requesting audio from the server...", "1) طلب الصوت من السيرفر..."], "2) تشغيل الصوت على جهازك...": ["2) Playing audio on your device...", "2) تشغيل الصوت على جهازك..."], ": أكبر من 30 ميجا": [": larger than 30 MB", ": أكبر من 30 ميجا"], "💾 ملف جاهز للتحميل": ["💾 File ready to download", "💾 ملف جاهز للتحميل"], "RYN · مساعد ذكي": ["RYN · Smart assistant", "RYN · مساعد ذكي"], "أماني — شامية دمشقية": ["Amani — Damascene Levantine", "أماني — شامية دمشقية"], "أنت: «": ["You: «", "أنت: «"], "أهلاً بك في رين": ["Welcome to Ryn", "أهلاً بك في رين"], "أهلاً بك يا صديقي، أنا رين.": ["Welcome, my friend, I'm Ryn.", "أهلاً بك يا صديقي، أنا رين."], "أهلاً فيك يا غالي، أنا رين، جاهز نحكي سوا بأي شغلة ببالك.": ["Welcome, dear friend, I'm Ryn, ready to talk about anything on your mind.", "أهلاً فيك يا غالي، أنا رين، جاهز نحكي سوا بأي شغلة ببالك."], "أهلاً فيك! 👋 كيف بقدر ساعدك؟": ["Welcome! 👋 How can I help you?", "أهلاً فيك! 👋 كيف بقدر ساعدك؟"], "أهلاً! اسألني أي شي 🤖": ["Hi! Ask me anything 🤖", "أهلاً! اسألني أي شي 🤖"], "إلغاء": ["Cancel", "إلغاء"], "احكي مرة ثانية... 🎙️": ["Say it again... 🎙️", "احكي مرة ثانية... 🎙️"], "احكي... 🎙️": ["Speak... 🎙️", "احكي... 🎙️"], "استلمت": ["Received", "استلمت"], "استلمت الملف 📎 شو بدك منه؟": ["I received the file 📎 what do you want to do with it?", "استلمت الملف 📎 شو بدك منه؟"], "اسم المستخدم:": ["Username:", "اسم المستخدم:"], "اطلب كود وبكتبه 💻": ["Ask for code and I'll write it 💻", "اطلب كود وبكتبه 💻"], "الآن": ["Now", "الآن"], "التبديل إلى الإنجليزية": ["Switch to English", "التبديل إلى الإنجليزية"], "التبديل إلى واجهة الكمبيوتر العريضة (PC)": ["Switch to the wide desktop (PC) layout", "التبديل إلى واجهة الكمبيوتر العريضة (PC)"], "التبديل إلى واجهة الهاتف المدمجة": ["Switch to the compact phone layout", "التبديل إلى واجهة الهاتف المدمجة"], "الصوت المختار:": ["Selected voice:", "الصوت المختار:"], "الميكروفون مكتوم 🔇": ["Microphone muted 🔇", "الميكروفون مكتوم 🔇"], "انتهت صلاحية الطلب، جرّب تاني.": ["The request expired, try again.", "انتهت صلاحية الطلب، جرّب تاني."], "تحدث الآن... أنا أسمعك مباشرة 👋": ["Speak now... I'm hearing you directly 👋", "تحدث الآن... أنا أسمعك مباشرة 👋"], "تحدث الآن... أنا أسمعك 👋": ["Speak now... I'm listening 👋", "تحدث الآن... أنا أسمعك 👋"], "تحدث الآن... عم أسمعك 🎙️": ["Speak now... I'm listening 🎙️", "تحدث الآن... عم أسمعك 🎙️"], "تفضّل الصورة 🎨": ["Here's the image 🎨", "تفضّل الصورة 🎨"], "تفضّل! 🙂": ["Go ahead! 🙂", "تفضّل! 🙂"], "تم إيقاف التنزيل التلقائي (بيضل زر التحميل)": ["Auto-download stopped (the download button stays)", "تم إيقاف التنزيل التلقائي (بيضل زر التحميل)"], "تم تفعيل الواجهة العربية": ["Arabic interface enabled", "تم تفعيل الواجهة العربية"], "تم تفعيل:": ["Enabled:", "تم تفعيل:"], "تم كتم الميكروفون مؤقتاً — اضغط 🔇 لإعادة تشغيله": ["Microphone muted temporarily — tap 🔇 to unmute", "تم كتم الميكروفون مؤقتاً — اضغط 🔇 لإعادة تشغيله"], "تم ✅": ["Done ✅", "تم ✅"], "تمام! صرت": ["Great! I'm now", "تمام! صرت"], "تيم — شامي أردني": ["Tim — Jordanian Levantine", "تيم — شامي أردني"], "جاري فهم كلامك...": ["Understanding you...", "جاري فهم كلامك..."], "جاهز للمساعدة 💚": ["Ready to help 💚", "جاهز للمساعدة 💚"], "جهزتلك ملف التحميل 💾": ["Your download file is ready 💾", "جهزتلك ملف التحميل 💾"], "حامد — فصيح قوي": ["Hamed — strong Modern Standard Arabic", "حامد — فصيح قوي"], "حفظت تخصيصك بذاكرة جهازك 🧠": ["Saved your profile to your device memory 🧠", "حفظت تخصيصك بذاكرة جهازك 🧠"], "حمدان — إماراتي": ["Hamdan — Emirati", "حمدان — إماراتي"], "خطأ": ["Error", "خطأ"], "ذاكرتي": ["My memory", "ذاكرتي"], "راجع الكود وصحّح أي أخطاء فيه، وقلّي شو كان الغلط.": ["Review the code, fix any errors, and tell me what the mistake was.", "راجع الكود وصحّح أي أخطاء فيه، وقلّي شو كان الغلط."], "رامي — شامي ساحلي": ["Rami — coastal Levantine", "رامي — شامي ساحلي"], "رجعت كل ذكرياتك وتخصيصك من الملف! 💚": ["Restored all your memories and profile from the file! 💚", "رجعت كل ذكرياتك وتخصيصك من الملف! 💚"], "رين يحكي معك الآن... (احكي أو اضغط 🗣️ للمقاطعة)": ["Ryn is talking to you now... (speak or tap 🗣️ to interrupt)", "رين يحكي معك الآن... (احكي أو اضغط 🗣️ للمقاطعة)"], "رين:": ["Ryn:", "رين:"], "زارية — فصيحة هادئة": ["Zarya — calm Modern Standard Arabic", "زارية — فصيحة هادئة"], "سلمى — مصرية": ["Salma — Egyptian", "سلمى — مصرية"], "سمعتك 🎧 راجع النص وابعتو": ["I heard you 🎧 review the text and send it", "سمعتك 🎧 راجع النص وابعتو"], "سمعتك 🎧 عم أجاوبك بصوت مباشر...": ["I heard you 🎧 answering you with direct voice...", "سمعتك 🎧 عم أجاوبك بصوت مباشر..."], "سمعتك... احكي 🎙️": ["I heard you... go on 🎙️", "سمعتك... احكي 🎙️"], "سناء — شامية أردنية": ["Sanaa — Jordanian Levantine", "سناء — شامية أردنية"], "شاكر — مصري": ["Shaker — Egyptian", "شاكر — مصري"], "شفت": ["I saw", "شفت"], "شفت الصورة 👀 شو بدك فيها؟": ["I saw the image 👀 what do you want with it?", "شفت الصورة 👀 شو بدك فيها؟"], "شو بالصورة؟ اشرحلي إياها.": ["What's in the image? Explain it to me.", "شو بالصورة؟ اشرحلي إياها."], "صار خطأ": ["An error occurred", "صار خطأ"], "صار خطأ بسيط، احكيلي مرة ثانية.": ["A small error occurred, tell me again.", "صار خطأ بسيط، احكيلي مرة ثانية."], "صار خطأ، جرّب تاني": ["An error occurred, try again", "صار خطأ، جرّب تاني"], "صحّح هالكود وقلّي شو كان الغلط:": ["Fix this code and tell me what the error was:", "صحّح هالكود وقلّي شو كان الغلط:"], "صورة مرفقة": ["Attached image", "صورة مرفقة"], "عدّل رسالتك وبعتها ✏️": ["Edit your message and send it ✏️", "عدّل رسالتك وبعتها ✏️"], "عدّل هالصورة وخلّي تفاصيلها وإضاءتها وملامحها واقعية طبيعية 100%.": ["Edit this image and keep its details, lighting and features realistic and natural 100%.", "عدّل هالصورة وخلّي تفاصيلها وإضاءتها وملامحها واقعية طبيعية 100%."], "عربي": ["Arabic", "عربي"], "عم أجهّز": ["Preparing", "عم أجهّز"], "عم أجهّز الملف...": ["Preparing the file...", "عم أجهّز الملف..."], "عم أرسم 🎨...": ["Drawing 🎨...", "عم أرسم 🎨..."], "عم أفكّر بجوابك... 🧠": ["Thinking about your answer... 🧠", "عم أفكّر بجوابك... 🧠"], "عم أفكّر...": ["Thinking...", "عم أفكّر..."], "عم أقرا المرفق 📎": ["Reading the attachment 📎", "عم أقرا المرفق 📎"], "عم أكتب الكود 💻": ["Writing the code 💻", "عم أكتب الكود 💻"], "عم ألغي...": ["Cancelling...", "عم ألغي..."], "عم نعيد الاتصال... ⏳": ["Reconnecting... ⏳", "عم نعيد الاتصال... ⏳"], "عم نوصّل بـ Gemini Live... ⏳": ["Connecting to Gemini Live... ⏳", "عم نوصّل بـ Gemini Live... ⏳"], "عم نوصّل... ⏳": ["Connecting... ⏳", "عم نوصّل... ⏳"], "عندك ملف؟ ارفعه وبقراه 📎": ["Got a file? Upload it and I'll read it 📎", "عندك ملف؟ ارفعه وبقراه 📎"], "غلط": ["Wrong", "غلط"], "غير معروف": ["Unknown", "غير معروف"], "فشل استيراد المحادثة": ["Failed to import the chat", "فشل استيراد المحادثة"], "فشل الرفع (": ["Upload failed (", "فشل الرفع ("], "قارنلي بين هالصور واشرحلي كل وحدة.": ["Compare these images and explain each one.", "قارنلي بين هالصور واشرحلي كل وحدة."], "قاطعت الصوت — تفضّل احكي أنا عم أسمعك 🎙️": ["You interrupted the voice — go ahead, I'm listening 🎙️", "قاطعت الصوت — تفضّل احكي أنا عم أسمعك 🎙️"], "قبل": ["Before", "قبل"], "لخّصلي هالملفات واذكر أهم النقاط.": ["Summarize these files and list the key points.", "لخّصلي هالملفات واذكر أهم النقاط."], "لم يتم بعد": ["Not yet", "لم يتم بعد"], "ليث — شامي دمشقي": ["Laith — Damascene Levantine", "ليث — شامي دمشقي"], "ليلى — شامية ساحلية": ["Layla — coastal Levantine", "ليلى — شامية ساحلية"], "ما انبدّل": ["Not changed", "ما انبدّل"], "ما في اتصال": ["No connection", "ما في اتصال"], "ما في ذكريات مضافة بعد.": ["No memories added yet.", "ما في ذكريات مضافة بعد."], "ما قدرت أفرّغ الصوت": ["I couldn't transcribe the audio", "ما قدرت أفرّغ الصوت"], "ما قدرت أوصل للسيرفر، تأكد من الإنترنت وجرّب تاني.": ["I couldn't reach the server, check your internet and try again.", "ما قدرت أوصل للسيرفر، تأكد من الإنترنت وجرّب تاني."], "ما لقيت شي بهالبحث.": ["Nothing found for this search.", "ما لقيت شي بهالبحث."], "محادثة جديدة": ["New chat", "محادثة جديدة"], "محادثة جديدة، تفضّل 🙂": ["New chat, go ahead 🙂", "محادثة جديدة، تفضّل 🙂"], "مشكلة بالمكالمة الحية": ["Problem with the live call", "مشكلة بالمكالمة الحية"], "ملف": ["File", "ملف"], "نزّلتلك الكود بملف 💾": ["I downloaded the code to a file for you 💾", "نزّلتلك الكود بملف 💾"], "هاد اللي لقيته 💚": ["Here's what I found 💚", "هاد اللي لقيته 💚"], "→ رح يشتغل صوت المتصفح فقط (وقد يفشل إذا جهازك ما عنده محرك قراءة).": ["→ Only browser voice will work (it may fail if your device has no speech engine).", "→ رح يشتغل صوت المتصفح فقط (وقد يفشل إذا جهازك ما عنده محرك قراءة)."], "⏳ تأخر الرد كتير، جرّب تاني.": ["⏳ The reply is taking too long, try again.", "⏳ تأخر الرد كتير، جرّب تاني."], "⏹️ إيقاف": ["⏹️ Stop", "⏹️ إيقاف"], "⚠️ بعض الأنظمة تحتاج مراجعة": ["⚠️ Some systems need review", "⚠️ بعض الأنظمة تحتاج مراجعة"], "⚠️ تعذر الاتصال، احكي مرة ثانية...": ["⚠️ Connection failed, speak again...", "⚠️ تعذر الاتصال، احكي مرة ثانية..."], "✅ انتهى التشغيل (مدة": ["✅ Playback finished (duration", "✅ انتهى التشغيل (مدة"], "✅ جميع الأنظمة تعمل بنجاح (": ["✅ All systems are working (", "✅ جميع الأنظمة تعمل بنجاح ("], "✅ وصل الصوت:": ["✅ Audio received:", "✅ وصل الصوت:"], "❌ السيرفر ما رجّع صوت. السبب:": ["❌ The server returned no audio. Reason:", "❌ السيرفر ما رجّع صوت. السبب:"], "❌ المتصفح رفض التشغيل:": ["❌ The browser refused playback:", "❌ المتصفح رفض التشغيل:"], "❌ فشل الاتصال بالسيرفر:": ["❌ Failed to connect to the server:", "❌ فشل الاتصال بالسيرفر:"], "❌ فشل تشغيل الملف. كود الخطأ:": ["❌ Failed to play the file. Error code:", "❌ فشل تشغيل الملف. كود الخطأ:"], "⬇️ الكود رح ينزل بملف تلقائياً": ["⬇️ Code will download as a file automatically", "⬇️ الكود رح ينزل بملف تلقائياً"], "⬇️ تنزيل الكود تلقائياً: طافي": ["⬇️ Auto-download code: off", "⬇️ تنزيل الكود تلقائياً: طافي"], "💗 صار عندي مشاعر هلق": ["💗 I have feelings now", "💗 صار عندي مشاعر هلق"], "📱 تم تفعيل عرض الهاتف المدمج": ["📱 Compact phone layout enabled", "📱 تم تفعيل عرض الهاتف المدمج"], "🔄 عم أكمل طلبك اللي كان شغّال بالخلفية...": ["🔄 Continuing your request that was running in the background...", "🔄 عم أكمل طلبك اللي كان شغّال بالخلفية..."], "🔄 عم استنى الشبكة، طلبك لسا شغّال بالخلفية...": ["🔄 Waiting for the network, your request is still running in the background...", "🔄 عم استنى الشبكة، طلبك لسا شغّال بالخلفية..."], "🔇 الأصوات المستقبلية: طافية": ["🔇 Future sounds: off", "🔇 الأصوات المستقبلية: طافية"], "🔇 تم كتم الأصوات": ["🔇 Sounds muted", "🔇 تم كتم الأصوات"], "🔊 تم تفعيل الأصوات المستقبلية": ["🔊 Future sounds enabled", "🔊 تم تفعيل الأصوات المستقبلية"], "🖥️ تم تفعيل واجهة الكمبيوتر العريضة (PC)": ["🖥️ Wide desktop (PC) layout enabled", "🖥️ تم تفعيل واجهة الكمبيوتر العريضة (PC)"], "🖼️ صورة مرفقة (10 دقايق)": ["🖼️ Attached image (10 minutes)", "🖼️ صورة مرفقة (10 دقايق)"], "😄 يلا نحكي!": ["😄 Let's talk!", "😄 يلا نحكي!"], "😊 رجع مبسوط!": ["😊 Happy again!", "😊 رجع مبسوط!"], "😤 أنا زعلان... راضيني!": ["😤 I'm upset... make up with me!", "😤 أنا زعلان... راضيني!"], "🟢 Memory is local · التخزين: جهازك المحلي فقط · الحجم:": ["🟢 Memory is local · Storage: your device only · Size:", "🟢 Memory is local · التخزين: جهازك المحلي فقط · الحجم:"], "⚙️ عدادات": ["⚙️ Counters", "⚙️ عدادات"], "🌐 ترجمة": ["🌐 Translate", "🌐 ترجمة"], "🖥️": ["🖥️", "🖥️"]});
+Object.assign(rynUiText,{"(PDF وغيره).": ["(PDF and more).", "(PDF وغيره)."], "0 معلومة": ["0 facts", "0 معلومة"], ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron": [": Gemini 2.5 Pro/Flash/2.0, GPT-OSS 120B/20B, Qwen3 32B/235B/Coder, DeepSeek R1/V3, Kimi K2, Llama 4 Maverick/Scout, Llama 3.3 70B, Gemma 3, Mistral/Codestral and Nemotron", ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron"], ": بيفرح وبيزعل وبتقدر تراضيه.": [": He can be happy or upset, and you can calm him down.", ": بيفرح وبيزعل وبتقدر تراضيه."], ": بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع.": [": He reads website links and YouTube videos, and searches and sends you links when you ask for a video or a site.", ": بيقرا روابط المواقع وفيديوهات يوتيوب، وبيدوّر ويبعتلك روابط لما تطلب فيديو أو موقع."], ": دخول بكلمة سر، وملف التخصيص محفوظ على جهازك.": [": Sign in with a password; your profile is saved on your device.", ": دخول بكلمة سر، وملف التخصيص محفوظ على جهازك."], ": فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه.": [": Automatic syntax check; it fixes issues and verifies the corrected code before giving it to you.", ": فحص آلي للصياغة، وبيصلّح، وبيتأكد إنو الكود المصحّح سليم قبل ما يعطيك ياه."], ": كتابة وشرح كود بكل اللغات، وبيقرا كود طويل وملفات ومشاريع zip كاملة.": [": Writes and explains code in every language, and reads long code, files and full zip projects.", ": كتابة وشرح كود بكل اللغات، وبيقرا كود طويل وملفات ومشاريع zip كاملة."], "Ryn code": ["Ryn code", "Ryn code"], "، أو ارفع صورة 📷 أو ملف 📎،": [", or upload a photo 📷 or a file 📎,", "، أو ارفع صورة 📷 أو ملف 📎،"], "أهلاً فيك 👋": ["Welcome 👋", "أهلاً فيك 👋"], "أو اطلب كود وبيتكتب تلقائياً.": ["or ask for code and it will be written automatically.", "أو اطلب كود وبيتكتب تلقائياً."], "إنترنت": ["Internet", "إنترنت"], "إنستغرام @haydar_xe": ["Instagram @haydar_xe", "إنستغرام @haydar_xe"], "احفظ نسخة كملف حقيقي على هاتفك أو استرجعها بأي وقت لو غيرت الجهاز أو المتصفح.": ["Save a copy as a real file on your phone and restore it anytime if you change your device or browser.", "احفظ نسخة كملف حقيقي على هاتفك أو استرجعها بأي وقت لو غيرت الجهاز أو المتصفح."], "اسأل أي سؤال": ["Ask any question", "اسأل أي سؤال"], "اشترك · تواصل": ["Subscribe · Contact", "اشترك · تواصل"], "الكود بينزل بملف": ["Code downloads as a file", "الكود بينزل بملف"], "المحادثات": ["Chats", "المحادثات"], "الموديلات": ["Models", "الموديلات"], "الموقع: تخزين الجهاز المحلي (IndexedDB / LocalStorage) · الحجم: 0 KB · آخر نسخ احتياطي: لم يتم بعد · لا يتم حفظ الذاكرة الشخصية على السيرفر.": ["Site: local device storage (IndexedDB / LocalStorage) · Size: 0 KB · Last backup: not yet · Personal memory is never saved on the server.", "الموقع: تخزين الجهاز المحلي (IndexedDB / LocalStorage) · الحجم: 0 KB · آخر نسخ احتياطي: لم يتم بعد · لا يتم حفظ الذاكرة الشخصية على السيرفر."], "برمجة": ["Coding", "برمجة"], "بيتحوّل لنص، و⬇️": ["is converted to text, and ⬇️", "بيتحوّل لنص، و⬇️"], "بيقرا الصور والملفات": ["Reads images and files", "بيقرا الصور والملفات"], "تابعني ←": ["Follow me →", "تابعني ←"], "تحت أي رسالة وفي وضع": ["under any message and in", "تحت أي رسالة وفي وضع"], "تحدث مباشرة وكأنك تحكي مع صديقك...": ["Talk directly, as if you're chatting with a friend...", "تحدث مباشرة وكأنك تحكي مع صديقك..."], "تسجيل صوت": ["Voice recording", "تسجيل صوت"], "تصحيح الكود": ["Fix code", "تصحيح الكود"], "تعذر تشغيل الفحص الشامل.": ["Couldn't run the full check.", "تعذر تشغيل الفحص الشامل."], "تعذر جلب حدود الاستخدام حالياً.": ["Couldn't load usage limits right now.", "تعذر جلب حدود الاستخدام حالياً."], "تلقائياً.": ["automatically.", "تلقائياً."], "توليد صور": ["Image generation", "توليد صور"], "جرّب كلمة تانية": ["Try another word", "جرّب كلمة تانية"], "حفظ التخصيص على الجهاز ✅": ["Profile saved on device ✅", "حفظ التخصيص على الجهاز ✅"], "خاص": ["Private", "خاص"], "دخول": ["Sign in", "دخول"], "رسم": ["Draw", "رسم"], "سرعة القراءة:": ["Reading speed:", "سرعة القراءة:"], "عم أسمعك... احكي براحتك 🎙️": ["I'm listening... go ahead 🎙️", "عم أسمعك... احكي براحتك 🎙️"], "كل": ["All", "كل"], "كل النماذج المجانية بمكان واحد": ["All free models in one place", "كل النماذج المجانية بمكان واحد"], "لا توجد بيانات حالياً.": ["No data right now.", "لا توجد بيانات حالياً."], "ما في محادثة بهذا البحث 🔍": ["No chat matches this search 🔍", "ما في محادثة بهذا البحث 🔍"], "محفوظة على هالجهاز (حتى 100 محادثة)": ["Saved on this device (up to 100 chats)", "محفوظة على هالجهاز (حتى 100 محادثة)"], "مساعد برمجي بالذكاء الاصطناعي بالعربي: بيكتب الكود وبيصلّحو وبيشرحو، وبيجاوب كمان على أي سؤال عام.": ["An Arabic AI coding assistant: it writes, fixes and explains code, and also answers any general question.", "مساعد برمجي بالذكاء الاصطناعي بالعربي: بيكتب الكود وبيصلّحو وبيشرحو، وبيجاوب كمان على أي سؤال عام."], "مساعدك البرمجي الذكي: كود وتحليل وأي سؤال": ["Your smart coding assistant: code, analysis and any question", "مساعدك البرمجي الذكي: كود وتحليل وأي سؤال"], "ملف مرفق 📎": ["Attached file 📎", "ملف مرفق 📎"], "من تطوير": ["Developed by", "من تطوير"], "نسخ": ["Copy", "نسخ"], "نسخ الرد": ["Copy reply", "نسخ الرد"], "واقعية حسب وصفك.": ["realistic, based on your description.", "واقعية حسب وصفك."], "وضع المشاعر": ["Emotions mode", "وضع المشاعر"], "يُستخدم هذا الصوت عند الضغط على": ["This voice is used when you press", "يُستخدم هذا الصوت عند الضغط على"], "ℹ️ تعرّف على __APP_NAME__ · موقع خاص بكلمة سر": ["ℹ️ Learn about __APP_NAME__ · private site with a password", "ℹ️ تعرّف على __APP_NAME__ · موقع خاص بكلمة سر"], "ℹ️ عن __APP_NAME__": ["ℹ️ About __APP_NAME__", "ℹ️ عن __APP_NAME__"], "⚙️ الإعدادات والأدوات": ["⚙️ Settings & tools", "⚙️ الإعدادات والأدوات"], "⚡ جاري جلب إحصائيات وحدود النماذج...": ["⚡ Loading model statistics and limits...", "⚡ جاري جلب إحصائيات وحدود النماذج..."], "⚡ حمدان — خليجي إماراتي": ["⚡ Hamdan — Gulf Emirati", "⚡ حمدان — خليجي إماراتي"], "✏️ تعديل": ["✏️ Edit", "✏️ تعديل"], "✨ محادثة جديدة": ["✨ New chat", "✨ محادثة جديدة"], "⬇️ تنزيل الكود تلقائياً: شغّال": ["⬇️ Auto-download code: on", "⬇️ تنزيل الكود تلقائياً: شغّال"], "＋ محادثة جديدة": ["＋ New chat", "＋ محادثة جديدة"], "🇪🇬 عربي مصري (ar-EG)": ["🇪🇬 Egyptian Arabic (ar-EG)", "🇪🇬 عربي مصري (ar-EG)"], "🇸🇦 عربي فصيح (ar-SA)": ["🇸🇦 Modern Standard Arabic (ar-SA)", "🇸🇦 عربي فصيح (ar-SA)"], "🇸🇾 عربي شامي (ar-SY)": ["🇸🇾 Levantine Arabic (ar-SY)", "🇸🇾 عربي شامي (ar-SY)"], "🌊 ليلى — شامية ساحلية/لبنانية (سلسة وحيوية)": ["🌊 Layla — coastal Levantine/Lebanese (smooth and lively)", "🌊 ليلى — شامية ساحلية/لبنانية (سلسة وحيوية)"], "🌍 لغة التعرّف الصوتي (ASR):": ["🌍 Speech recognition language (ASR):", "🌍 لغة التعرّف الصوتي (ASR):"], "🌐 تلقائي (Auto-Detect)": ["🌐 Auto-detect", "🌐 تلقائي (Auto-Detect)"], "🌲 رامي — شامي ساحلي/لبناني (هادئ وعفوي)": ["🌲 Rami — coastal Levantine/Lebanese (calm and natural)", "🌲 رامي — شامي ساحلي/لبناني (هادئ وعفوي)"], "🌷 أماني — شامية دمشقية (دافئة وناعمة)": ["🌷 Amani — Damascene Levantine (warm and soft)", "🌷 أماني — شامية دمشقية (دافئة وناعمة)"], "🌸 سلمى — مصرية معبّرة": ["🌸 Salma — expressive Egyptian", "🌸 سلمى — مصرية معبّرة"], "🌿 سناء — شامية أردنية (قريبة ودافئة)": ["🌿 Sanaa — Jordanian Levantine (close and warm)", "🌿 سناء — شامية أردنية (قريبة ودافئة)"], "🎙️ اختر شخصية وصوت Ryn المفضل": ["🎙️ Choose your favorite Ryn voice and personality", "🎙️ اختر شخصية وصوت Ryn المفضل"], "🎙️ ليث — شامي دمشقي (شبابي طبيعي وسلس)": ["🎙️ Laith — Damascene Levantine (young, natural and smooth)", "🎙️ ليث — شامي دمشقي (شبابي طبيعي وسلس)"], "🎧 شاكر — مصري ودود": ["🎧 Shaker — friendly Egyptian", "🎧 شاكر — مصري ودود"], "🎨 توليد صور": ["🎨 Image generation", "🎨 توليد صور"], "🐞 تصحيح كود": ["🐞 Fix code", "🐞 تصحيح كود"], "👤 اسمك وملف تخصيصك": ["👤 Your name and profile", "👤 اسمك وملف تخصيصك"], "💗 وضع المشاعر: طافي": ["💗 Emotions mode: off", "💗 وضع المشاعر: طافي"], "💡 فينك تضيف هون يدوياً، أو تقول بالشات «تذكر أني...» وبيحفظها تلقائياً!": ["💡 You can add facts here manually, or say «remember that...» in the chat and it will be saved automatically!", "💡 فينك تضيف هون يدوياً، أو تقول بالشات «تذكر أني...» وبيحفظها تلقائياً!"], "💻 برمجة": ["💻 Coding", "💻 برمجة"], "💾 تنزيل المحادثة الحالية (JSON/MD)": ["💾 Download current chat (JSON/MD)", "💾 تنزيل المحادثة الحالية (JSON/MD)"], "💾 تنزيل الملف للهاتف": ["💾 Download file to phone", "💾 تنزيل الملف للهاتف"], "💾 حفظ الصورة": ["💾 Save image", "💾 حفظ الصورة"], "📂 استيراد / استعادة محادثة": ["📂 Import / restore chat", "📂 استيراد / استعادة محادثة"], "📂 رفع ملف من الهاتف": ["📂 Upload file from phone", "📂 رفع ملف من الهاتف"], "📊 حدود النماذج وفحص المنظومة": ["📊 Model limits & system check", "📊 حدود النماذج وفحص المنظومة"], "📊 حدود النماذج وفحص النظام": ["📊 Model limits & system check", "📊 حدود النماذج وفحص النظام"], "📌 ذكريات محفوظة على هاتفك": ["📌 Memories saved on your phone", "📌 ذكريات محفوظة على هاتفك"], "📎 حذف الملف المرفق": ["📎 Remove attached file", "📎 حذف الملف المرفق"], "📖 زارية — فصيحة هادئة": ["📖 Zarya — calm Modern Standard Arabic", "📖 زارية — فصيحة هادئة"], "📦 تصدير كل المحادثات (Export All)": ["📦 Export all chats (Export All)", "📦 تصدير كل المحادثات (Export All)"], "📱 ملف الذاكرة على جهازك (.json)": ["📱 Memory file on your device (.json)", "📱 ملف الذاكرة على جهازك (.json)"], "📸 تواصل · إنستغرام @haydar_xe": ["📸 Contact · Instagram @haydar_xe", "📸 تواصل · إنستغرام @haydar_xe"], "🔊 استماع": ["🔊 Listen", "🔊 استماع"], "🔊 الأصوات المستقبلية: شغّالة": ["🔊 Future sounds: on", "🔊 الأصوات المستقبلية: شغّالة"], "🔊 تجربة الصوت المختار الآن": ["🔊 Test the selected voice now", "🔊 تجربة الصوت المختار الآن"], "🔊 قراءة تلقائية لردود Ryn (Auto-Read)": ["🔊 Auto-read Ryn's replies (Auto-Read)", "🔊 قراءة تلقائية لردود Ryn (Auto-Read)"], "🔍 جاري فحص جميع الأنظمة الـ 10...": ["🔍 Checking all 10 systems...", "🔍 جاري فحص جميع الأنظمة الـ 10..."], "🗣️ اختيار الصوت العربي (نبرة الكلمات)": ["🗣️ Arabic voice selection (word tone)", "🗣️ اختيار الصوت العربي (نبرة الكلمات)"], "🗣️ اختيار الصوت العربي وسرعة النطق": ["🗣️ Arabic voice and speaking speed", "🗣️ اختيار الصوت العربي وسرعة النطق"], "🗣️ تغيير الصوت": ["🗣️ Change voice", "🗣️ تغيير الصوت"], "🚪 تسجيل خروج": ["🚪 Sign out", "🚪 تسجيل خروج"], "🟢 Memory is local — الذاكرة محلية على جهازك فقط": ["🟢 Memory is local — stored on your device only", "🟢 Memory is local — الذاكرة محلية على جهازك فقط"], "🦁 حامد — فصيح جهوري قوي": ["🦁 Hamed — strong, booming Modern Standard Arabic", "🦁 حامد — فصيح جهوري قوي"], "🦅 تيم — شامي أردني (رزين وواضح)": ["🦅 Tim — Jordanian Levantine (calm and clear)", "🦅 تيم — شامي أردني (رزين وواضح)"], "🧠 ذاكرتي": ["🧠 My memory", "🧠 ذاكرتي"], "🧠 ملف التخصيص والذاكرة": ["🧠 Profile & memory", "🧠 ملف التخصيص والذاكرة"], "🧠 ملف التخصيص وذاكرة جهازك المحلية": ["🧠 Profile & your device's local memory", "🧠 ملف التخصيص وذاكرة جهازك المحلية"], "🧪 فحص شامل للتأكد أن كل الأنظمة الـ 10 شغّالة": ["🧪 Full check to confirm all 10 systems are running", "🧪 فحص شامل للتأكد أن كل الأنظمة الـ 10 شغّالة"], "Gemini Live: محادثة حية مباشرة (متل ChatGPT)": ["Gemini Live: live direct conversation (like ChatGPT)", "Gemini Live: محادثة حية مباشرة (متل ChatGPT)"], "RYN Ultra · فريق الذكاء الاصطناعي": ["RYN Ultra · AI team", "RYN Ultra · فريق الذكاء الاصطناعي"], "أخضر": ["Green", "أخضر"], "أزرق": ["Blue", "أزرق"], "أضف معلومة يتذكرها عنك دايماً...": ["Add a fact to always remember about you...", "أضف معلومة يتذكرها عنك دايماً..."], "إرسال": ["Send", "إرسال"], "إضافة": ["Add", "إضافة"], "إغلاق": ["Close", "إغلاق"], "إنهاء المكالمة الصوتية والعودة للدردشة": ["End voice call and return to chat", "إنهاء المكالمة الصوتية والعودة للدردشة"], "ابحث بالعناوين والرسائل...": ["Search titles and messages...", "ابحث بالعناوين والرسائل..."], "اختيار موديل": ["Choose model", "اختيار موديل"], "اسمك أو لقبك (مثال: حيدر)": ["Your name or nickname (e.g. Haydar)", "اسمك أو لقبك (مثال: حيدر)"], "اضغط لتحميل الملف": ["Tap to download the file", "اضغط لتحميل الملف"], "اضغط للتحدث الآن أو مقاطعة الرد": ["Tap to speak now or interrupt the reply", "اضغط للتحدث الآن أو مقاطعة الرد"], "اكتب رسالة...": ["Type a message...", "اكتب رسالة..."], "التبديل بين العربية والإنجليزية": ["Switch between Arabic and English", "التبديل بين العربية والإنجليزية"], "القائمة": ["Menu", "القائمة"], "المحادثات السابقة": ["Previous chats", "المحادثات السابقة"], "النزول لآخر رسالة": ["Scroll to the latest message", "النزول لآخر رسالة"], "برتقالي": ["Orange", "برتقالي"], "بنفسجي": ["Purple", "بنفسجي"], "تابعني على إنستغرام": ["Follow me on Instagram", "تابعني على إنستغرام"], "تبديل الموديل": ["Switch model", "تبديل الموديل"], "حذف": ["Delete", "حذف"], "حذف المرفق": ["Remove attachment", "حذف المرفق"], "حذف من الجهاز": ["Delete from device", "حذف من الجهاز"], "رفع صورة": ["Upload image", "رفع صورة"], "رفع ملف": ["Upload file", "رفع ملف"], "صورة": ["Image", "صورة"], "كتم / تشغيل الميكروفون": ["Mute / unmute microphone", "كتم / تشغيل الميكروفون"], "كلمة السر": ["Password", "كلمة السر"], "كيف بتحب Ryn يجاوبك؟ شو اهتماماتك أو مجالك؟ (مثال: جاوبني باختصار، بهتم ببايثون وجافاسكربت...)": ["How would you like Ryn to answer? What are your interests or field? (e.g. answer briefly, I care about Python and JavaScript...)", "كيف بتحب Ryn يجاوبك؟ شو اهتماماتك أو مجالك؟ (مثال: جاوبني باختصار، بهتم ببايثون وجافاسكربت...)"], "محادثة صوتية حية مع الروبوت": ["Live voice chat with the robot", "محادثة صوتية حية مع الروبوت"], "مسح البحث": ["Clear search", "مسح البحث"], "ملف التخصيص وذاكرة الجهاز": ["Profile & device memory", "ملف التخصيص وذاكرة الجهاز"], "🔎 ابحث بالذاكرة...": ["🔎 Search memory...", "🔎 ابحث بالذاكرة..."], "Gemini Live ما اشتغل": ["Gemini Live didn't start", "Gemini Live ما اشتغل"], "Gemini Live مو متاح هلأ — فتحنا Live Voice": ["Gemini Live isn't available right now — opened Live Voice", "Gemini Live مو متاح هلأ — فتحنا Live Voice"], "التسجيل قصير": ["Recording is too short", "التسجيل قصير"], "الصق الكودك بين العلامتين (أو ارفع الملف بالمشبك 📎)": ["Paste your code between the markers (or attach the file with 📎)", "الصق الكودك بين العلامتين (أو ارفع الملف بالمشبك 📎)"], "المتصفح ما بيدعم تسجيل الصوت": ["Your browser doesn't support audio recording", "المتصفح ما بيدعم تسجيل الصوت"], "الملف مو صالح أو تالف ❌": ["The file is invalid or corrupted ❌", "الملف مو صالح أو تالف ❌"], "انضافت للذاكرة 🧠": ["Added to memory 🧠", "انضافت للذاكرة 🧠"], "انقطع جزء من الملف لأنه كبير جداً": ["Part of the file was cut because it's too large", "انقطع جزء من الملف لأنه كبير جداً"], "اننسخ ✅": ["Copied ✅", "اننسخ ✅"], "تخطّيت: ": ["Skipped: ", "تخطّيت: "], "تم استرجاع ملف التخصيص والذاكرة بنجاح 📂": ["Profile and memory restored successfully 📂", "تم استرجاع ملف التخصيص والذاكرة بنجاح 📂"], "تم الإلغاء": ["Cancelled", "تم الإلغاء"], "تم تنزيل ملف التخصيص والذاكرة على هاتفك 💾": ["Profile and memory file downloaded to your phone 💾", "تم تنزيل ملف التخصيص والذاكرة على هاتفك 💾"], "تم حفظ ملف التخصيص على جهازك ✅": ["Profile saved on your device ✅", "تم حفظ ملف التخصيص على جهازك ✅"], "عم أفرّغ الصوت...": ["Transcribing audio...", "عم أفرّغ الصوت..."], "فشل إرسال الصوت": ["Failed to send audio", "فشل إرسال الصوت"], "فشل الرفع: ": ["Upload failed: ", "فشل الرفع: "], "لازم تسمح للميكروفون": ["You need to allow the microphone", "لازم تسمح للميكروفون"], "ما قدرت أفتح الميكروفون (اسمح بالإذن من إعدادات المتصفح)": ["Couldn't open the microphone (allow permission in browser settings)", "ما قدرت أفتح الميكروفون (اسمح بالإذن من إعدادات المتصفح)"], "ما قدرت أقرا: ": ["Couldn't read: ", "ما قدرت أقرا: "], "يرجى السماح بإذن الميكروفون للمحادثة الصوتية": ["Please allow microphone permission for voice chat", "يرجى السماح بإذن الميكروفون للمحادثة الصوتية"], "⏹️ تم إيقاف القراءة الصوتية": ["⏹️ Voice reading stopped", "⏹️ تم إيقاف القراءة الصوتية"], "⚠️ الصوت الحقيقي ما اشتغل (": ["⚠️ Real voice didn't play (", "⚠️ الصوت الحقيقي ما اشتغل ("], "⚠️ الهاتف منع تشغيل الصوت: اضغط على الشاشة مرة وجرّب، وتأكد من صوت الوسائط": ["⚠️ The phone blocked audio playback: tap the screen once and try again, and check the media volume", "⚠️ الهاتف منع تشغيل الصوت: اضغط على الشاشة مرة وجرّب، وتأكد من صوت الوسائط"], "⚠️ تعذر تشغيل القراءة الصوتية": ["⚠️ Couldn't play voice reading", "⚠️ تعذر تشغيل القراءة الصوتية"], "⚠️ صوت المتصفح فشل: ": ["⚠️ Browser voice failed: ", "⚠️ صوت المتصفح فشل: "], "⚠️ مساحة تخزين المتصفح ممتلية: ما قدرت أحفظ الذاكرة، نزّل نسخة احتياطية أو امسح محادثات قديمة": ["⚠️ Browser storage is full: couldn't save memory. Download a backup or delete old chats", "⚠️ مساحة تخزين المتصفح ممتلية: ما قدرت أحفظ الذاكرة، نزّل نسخة احتياطية أو امسح محادثات قديمة"], "⚠️ هالمتصفح ما بيدعم القراءة الصوتية": ["⚠️ This browser doesn't support voice reading", "⚠️ هالمتصفح ما بيدعم القراءة الصوتية"], "⛔ تم رفض حفظ نص يحتوي على مفتاح سري أو كلمة مرور بالذاكرة": ["⛔ Refused to save text containing a secret key or password to memory", "⛔ تم رفض حفظ نص يحتوي على مفتاح سري أو كلمة مرور بالذاكرة"], "✅ الفحص الشامل: كل الأنظمة الـ 10 شغّالة 100%": ["✅ Full check: all 10 systems are running at 100%", "✅ الفحص الشامل: كل الأنظمة الـ 10 شغّالة 100%"], "✅ تم اختيار الصوت: ": ["✅ Voice selected: ", "✅ تم اختيار الصوت: "], "✅ تم استيراد المحادثة والتحقق منها (": ["✅ Chat imported and verified (", "✅ تم استيراد المحادثة والتحقق منها ("], "❌ ملف المحادثة غير صالح": ["❌ Invalid chat file", "❌ ملف المحادثة غير صالح"], "🎙️ عم أسجّل... اضغط الميكروفون مرة تانية للإيقاف": ["🎙️ Recording... tap the mic again to stop", "🎙️ عم أسجّل... اضغط الميكروفون مرة تانية للإيقاف"], "💾 جاري تنزيل المحادثة الحالية...": ["💾 Downloading current chat...", "💾 جاري تنزيل المحادثة الحالية..."], "📦 جاري تصدير أرشيف RYN_Conversations.zip...": ["📦 Exporting RYN_Conversations.zip archive...", "📦 جاري تصدير أرشيف RYN_Conversations.zip..."], "🔊 جاري توليد الصوت...": ["🔊 Generating audio...", "🔊 جاري توليد الصوت..."], "🧠 انحفظت معلومة جديدة بذاكرة جهازك": ["🧠 New fact saved to your device memory", "🧠 انحفظت معلومة جديدة بذاكرة جهازك"], ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1.": [": Gemini 2.5 Pro/Flash/2.0, GPT-OSS 120B/20B, Qwen3 32B/235B/Coder, DeepSeek R1/V3, Kimi K2, Llama 4 Maverick/Scout, Llama 3.3 70B, Gemma 3, Mistral/Codestral, Nemotron 253B and GLM Z1.", ": Gemini 2.5 Pro/Flash/2.0 و GPT-OSS 120B/20B و Qwen3 32B/235B/Coder و DeepSeek R1/V3 و Kimi K2 و Llama 4 Maverick/Scout و Llama 3.3 70B و Gemma 3 و Mistral/Codestral و Nemotron 253B و GLM Z1."], "ℹ️ تعرّف على Ryn · موقع خاص بكلمة سر": ["ℹ️ Learn about Ryn · private site with a password", "ℹ️ تعرّف على Ryn · موقع خاص بكلمة سر"], "ℹ️ عن Ryn": ["ℹ️ About Ryn", "ℹ️ عن Ryn"], "انتهى صوت المتصفح": ["Browser audio ended", "انتهى صوت المتصفح"], "▶️ بدأ التشغيل فعلاً (لو ما سمعت: ارفع صوت الوسائط، وتأكد إنو الهاتف مو بوضع صامت للوسائط/البلوتوث)": ["▶️ Playback started (if you can't hear it: raise the media volume and make sure the phone isn't in silent mode for media/Bluetooth)", "▶️ بدأ التشغيل فعلاً (لو ما سمعت: ارفع صوت الوسائط، وتأكد إنو الهاتف مو بوضع صامت للوسائط/البلوتوث)"], "(10 دقايق)": ["(10 minutes)", "(10 دقايق)"], "(30 دقيقة)": ["(30 minutes)", "(30 دقيقة)"], "KB | النوع:": ["KB | Type:", "KB | النوع:"], "KB · آخر نسخ احتياطي:": ["KB · Last backup:", "KB · آخر نسخ احتياطي:"], "التوكنات:": ["Tokens:", "التوكنات:"], "السرعة:": ["Speed:", "السرعة:"], "المزود:": ["Provider:", "المزود:"], "خطأ:": ["Error:", "خطأ:"], "المتبقي:": ["Remaining:", "المتبقي:"], "ثانية)": ["seconds)", "ثانية)"], "حرف)": ["chars)", "حرف)"], "د": ["m", "د"], "رسالة)": ["messages)", "رسالة)"], "رسالة": ["messages", "رسالة"], "س": ["s", "س"], "صور 👀": ["images 👀", "صور 👀"], "طلب": ["request", "طلب"], "كود برمجي جاهز بالشات.": ["Code is ready in the chat.", "كود برمجي جاهز بالشات."], "معلومة محلية": ["Local fact", "معلومة محلية"], "ملفات 📎": ["Files 📎", "ملفات 📎"], "ملفات...": ["Files...", "ملفات..."], "يوم": ["day", "يوم"], "— رجعنا لـ Live Voice": ["— back to Live Voice", "— رجعنا لـ Live Voice"], "(رد فاضي)": ["(empty reply)", "(رد فاضي)"], ") — رح أقرأ بصوت الجهاز": [") — I'll read it with the device voice", ") — رح أقرأ بصوت الجهاز"], "1) طلب الصوت من السيرفر...": ["1) Requesting audio from the server...", "1) طلب الصوت من السيرفر..."], "2) تشغيل الصوت على جهازك...": ["2) Playing audio on your device...", "2) تشغيل الصوت على جهازك..."], ": أكبر من 30 ميجا": [": larger than 30 MB", ": أكبر من 30 ميجا"], "💾 ملف جاهز للتحميل": ["💾 File ready to download", "💾 ملف جاهز للتحميل"], "RYN · مساعد ذكي": ["RYN · Smart assistant", "RYN · مساعد ذكي"], "أماني — شامية دمشقية": ["Amani — Damascene Levantine", "أماني — شامية دمشقية"], "أنت: «": ["You: «", "أنت: «"], "أهلاً بك في رين": ["Welcome to Ryn", "أهلاً بك في رين"], "أهلاً بك يا صديقي، أنا رين.": ["Welcome, my friend, I'm Ryn.", "أهلاً بك يا صديقي، أنا رين."], "أهلاً فيك يا غالي، أنا رين، جاهز نحكي سوا بأي شغلة ببالك.": ["Welcome, dear friend, I'm Ryn, ready to talk about anything on your mind.", "أهلاً فيك يا غالي، أنا رين، جاهز نحكي سوا بأي شغلة ببالك."], "أهلاً فيك! 👋 كيف بقدر ساعدك؟": ["Welcome! 👋 How can I help you?", "أهلاً فيك! 👋 كيف بقدر ساعدك؟"], "أهلاً! اسألني أي شي 🤖": ["Hi! Ask me anything 🤖", "أهلاً! اسألني أي شي 🤖"], "إلغاء": ["Cancel", "إلغاء"], "احكي مرة ثانية... 🎙️": ["Say it again... 🎙️", "احكي مرة ثانية... 🎙️"], "احكي... 🎙️": ["Speak... 🎙️", "احكي... 🎙️"], "استلمت": ["Received", "استلمت"], "استلمت الملف 📎 شو بدك منه؟": ["I received the file 📎 what do you want to do with it?", "استلمت الملف 📎 شو بدك منه؟"], "اسم المستخدم:": ["Username:", "اسم المستخدم:"], "اطلب كود وبكتبه 💻": ["Ask for code and I'll write it 💻", "اطلب كود وبكتبه 💻"], "الآن": ["Now", "الآن"], "التبديل إلى الإنجليزية": ["Switch to English", "التبديل إلى الإنجليزية"], "الصوت المختار:": ["Selected voice:", "الصوت المختار:"], "الميكروفون مكتوم 🔇": ["Microphone muted 🔇", "الميكروفون مكتوم 🔇"], "انتهت صلاحية الطلب، جرّب تاني.": ["The request expired, try again.", "انتهت صلاحية الطلب، جرّب تاني."], "تحدث الآن... أنا أسمعك مباشرة 👋": ["Speak now... I'm hearing you directly 👋", "تحدث الآن... أنا أسمعك مباشرة 👋"], "تحدث الآن... أنا أسمعك 👋": ["Speak now... I'm listening 👋", "تحدث الآن... أنا أسمعك 👋"], "تحدث الآن... عم أسمعك 🎙️": ["Speak now... I'm listening 🎙️", "تحدث الآن... عم أسمعك 🎙️"], "تفضّل الصورة 🎨": ["Here's the image 🎨", "تفضّل الصورة 🎨"], "تفضّل! 🙂": ["Go ahead! 🙂", "تفضّل! 🙂"], "تم إيقاف التنزيل التلقائي (بيضل زر التحميل)": ["Auto-download stopped (the download button stays)", "تم إيقاف التنزيل التلقائي (بيضل زر التحميل)"], "تم تفعيل الواجهة العربية": ["Arabic interface enabled", "تم تفعيل الواجهة العربية"], "تم تفعيل:": ["Enabled:", "تم تفعيل:"], "تم كتم الميكروفون مؤقتاً — اضغط 🔇 لإعادة تشغيله": ["Microphone muted temporarily — tap 🔇 to unmute", "تم كتم الميكروفون مؤقتاً — اضغط 🔇 لإعادة تشغيله"], "تم ✅": ["Done ✅", "تم ✅"], "تمام! صرت": ["Great! I'm now", "تمام! صرت"], "تيم — شامي أردني": ["Tim — Jordanian Levantine", "تيم — شامي أردني"], "جاري فهم كلامك...": ["Understanding you...", "جاري فهم كلامك..."], "جاهز للمساعدة 💚": ["Ready to help 💚", "جاهز للمساعدة 💚"], "جهزتلك ملف التحميل 💾": ["Your download file is ready 💾", "جهزتلك ملف التحميل 💾"], "حامد — فصيح قوي": ["Hamed — strong Modern Standard Arabic", "حامد — فصيح قوي"], "حفظت تخصيصك بذاكرة جهازك 🧠": ["Saved your profile to your device memory 🧠", "حفظت تخصيصك بذاكرة جهازك 🧠"], "حمدان — إماراتي": ["Hamdan — Emirati", "حمدان — إماراتي"], "خطأ": ["Error", "خطأ"], "ذاكرتي": ["My memory", "ذاكرتي"], "راجع الكود وصحّح أي أخطاء فيه، وقلّي شو كان الغلط.": ["Review the code, fix any errors, and tell me what the mistake was.", "راجع الكود وصحّح أي أخطاء فيه، وقلّي شو كان الغلط."], "رامي — شامي ساحلي": ["Rami — coastal Levantine", "رامي — شامي ساحلي"], "رجعت كل ذكرياتك وتخصيصك من الملف! 💚": ["Restored all your memories and profile from the file! 💚", "رجعت كل ذكرياتك وتخصيصك من الملف! 💚"], "رين يحكي معك الآن... (احكي أو اضغط 🗣️ للمقاطعة)": ["Ryn is talking to you now... (speak or tap 🗣️ to interrupt)", "رين يحكي معك الآن... (احكي أو اضغط 🗣️ للمقاطعة)"], "رين:": ["Ryn:", "رين:"], "زارية — فصيحة هادئة": ["Zarya — calm Modern Standard Arabic", "زارية — فصيحة هادئة"], "سلمى — مصرية": ["Salma — Egyptian", "سلمى — مصرية"], "سمعتك 🎧 راجع النص وابعتو": ["I heard you 🎧 review the text and send it", "سمعتك 🎧 راجع النص وابعتو"], "سمعتك 🎧 عم أجاوبك بصوت مباشر...": ["I heard you 🎧 answering you with direct voice...", "سمعتك 🎧 عم أجاوبك بصوت مباشر..."], "سمعتك... احكي 🎙️": ["I heard you... go on 🎙️", "سمعتك... احكي 🎙️"], "سناء — شامية أردنية": ["Sanaa — Jordanian Levantine", "سناء — شامية أردنية"], "شاكر — مصري": ["Shaker — Egyptian", "شاكر — مصري"], "شفت": ["I saw", "شفت"], "شفت الصورة 👀 شو بدك فيها؟": ["I saw the image 👀 what do you want with it?", "شفت الصورة 👀 شو بدك فيها؟"], "شو بالصورة؟ اشرحلي إياها.": ["What's in the image? Explain it to me.", "شو بالصورة؟ اشرحلي إياها."], "صار خطأ": ["An error occurred", "صار خطأ"], "صار خطأ بسيط، احكيلي مرة ثانية.": ["A small error occurred, tell me again.", "صار خطأ بسيط، احكيلي مرة ثانية."], "صار خطأ، جرّب تاني": ["An error occurred, try again", "صار خطأ، جرّب تاني"], "صحّح هالكود وقلّي شو كان الغلط:": ["Fix this code and tell me what the error was:", "صحّح هالكود وقلّي شو كان الغلط:"], "صورة مرفقة": ["Attached image", "صورة مرفقة"], "عدّل رسالتك وبعتها ✏️": ["Edit your message and send it ✏️", "عدّل رسالتك وبعتها ✏️"], "عدّل هالصورة وخلّي تفاصيلها وإضاءتها وملامحها واقعية طبيعية 100%.": ["Edit this image and keep its details, lighting and features realistic and natural 100%.", "عدّل هالصورة وخلّي تفاصيلها وإضاءتها وملامحها واقعية طبيعية 100%."], "عربي": ["Arabic", "عربي"], "عم أجهّز": ["Preparing", "عم أجهّز"], "عم أجهّز الملف...": ["Preparing the file...", "عم أجهّز الملف..."], "عم أرسم 🎨...": ["Drawing 🎨...", "عم أرسم 🎨..."], "عم أفكّر بجوابك... 🧠": ["Thinking about your answer... 🧠", "عم أفكّر بجوابك... 🧠"], "عم أفكّر...": ["Thinking...", "عم أفكّر..."], "عم أقرا المرفق 📎": ["Reading the attachment 📎", "عم أقرا المرفق 📎"], "عم أكتب الكود 💻": ["Writing the code 💻", "عم أكتب الكود 💻"], "عم ألغي...": ["Cancelling...", "عم ألغي..."], "عم نعيد الاتصال... ⏳": ["Reconnecting... ⏳", "عم نعيد الاتصال... ⏳"], "عم نوصّل بـ Gemini Live... ⏳": ["Connecting to Gemini Live... ⏳", "عم نوصّل بـ Gemini Live... ⏳"], "عم نوصّل... ⏳": ["Connecting... ⏳", "عم نوصّل... ⏳"], "عندك ملف؟ ارفعه وبقراه 📎": ["Got a file? Upload it and I'll read it 📎", "عندك ملف؟ ارفعه وبقراه 📎"], "غلط": ["Wrong", "غلط"], "غير معروف": ["Unknown", "غير معروف"], "فشل استيراد المحادثة": ["Failed to import the chat", "فشل استيراد المحادثة"], "فشل الرفع (": ["Upload failed (", "فشل الرفع ("], "قارنلي بين هالصور واشرحلي كل وحدة.": ["Compare these images and explain each one.", "قارنلي بين هالصور واشرحلي كل وحدة."], "قاطعت الصوت — تفضّل احكي أنا عم أسمعك 🎙️": ["You interrupted the voice — go ahead, I'm listening 🎙️", "قاطعت الصوت — تفضّل احكي أنا عم أسمعك 🎙️"], "قبل": ["Before", "قبل"], "لخّصلي هالملفات واذكر أهم النقاط.": ["Summarize these files and list the key points.", "لخّصلي هالملفات واذكر أهم النقاط."], "لم يتم بعد": ["Not yet", "لم يتم بعد"], "ليث — شامي دمشقي": ["Laith — Damascene Levantine", "ليث — شامي دمشقي"], "ليلى — شامية ساحلية": ["Layla — coastal Levantine", "ليلى — شامية ساحلية"], "ما انبدّل": ["Not changed", "ما انبدّل"], "ما في اتصال": ["No connection", "ما في اتصال"], "ما في ذكريات مضافة بعد.": ["No memories added yet.", "ما في ذكريات مضافة بعد."], "ما قدرت أفرّغ الصوت": ["I couldn't transcribe the audio", "ما قدرت أفرّغ الصوت"], "ما قدرت أوصل للسيرفر، تأكد من الإنترنت وجرّب تاني.": ["I couldn't reach the server, check your internet and try again.", "ما قدرت أوصل للسيرفر، تأكد من الإنترنت وجرّب تاني."], "ما لقيت شي بهالبحث.": ["Nothing found for this search.", "ما لقيت شي بهالبحث."], "محادثة جديدة": ["New chat", "محادثة جديدة"], "محادثة جديدة، تفضّل 🙂": ["New chat, go ahead 🙂", "محادثة جديدة، تفضّل 🙂"], "مشكلة بالمكالمة الحية": ["Problem with the live call", "مشكلة بالمكالمة الحية"], "ملف": ["File", "ملف"], "نزّلتلك الكود بملف 💾": ["I downloaded the code to a file for you 💾", "نزّلتلك الكود بملف 💾"], "هاد اللي لقيته 💚": ["Here's what I found 💚", "هاد اللي لقيته 💚"], "→ رح يشتغل صوت المتصفح فقط (وقد يفشل إذا جهازك ما عنده محرك قراءة).": ["→ Only browser voice will work (it may fail if your device has no speech engine).", "→ رح يشتغل صوت المتصفح فقط (وقد يفشل إذا جهازك ما عنده محرك قراءة)."], "⏳ تأخر الرد كتير، جرّب تاني.": ["⏳ The reply is taking too long, try again.", "⏳ تأخر الرد كتير، جرّب تاني."], "⏹️ إيقاف": ["⏹️ Stop", "⏹️ إيقاف"], "⚠️ بعض الأنظمة تحتاج مراجعة": ["⚠️ Some systems need review", "⚠️ بعض الأنظمة تحتاج مراجعة"], "⚠️ تعذر الاتصال، احكي مرة ثانية...": ["⚠️ Connection failed, speak again...", "⚠️ تعذر الاتصال، احكي مرة ثانية..."], "✅ انتهى التشغيل (مدة": ["✅ Playback finished (duration", "✅ انتهى التشغيل (مدة"], "✅ جميع الأنظمة تعمل بنجاح (": ["✅ All systems are working (", "✅ جميع الأنظمة تعمل بنجاح ("], "✅ وصل الصوت:": ["✅ Audio received:", "✅ وصل الصوت:"], "❌ السيرفر ما رجّع صوت. السبب:": ["❌ The server returned no audio. Reason:", "❌ السيرفر ما رجّع صوت. السبب:"], "❌ المتصفح رفض التشغيل:": ["❌ The browser refused playback:", "❌ المتصفح رفض التشغيل:"], "❌ فشل الاتصال بالسيرفر:": ["❌ Failed to connect to the server:", "❌ فشل الاتصال بالسيرفر:"], "❌ فشل تشغيل الملف. كود الخطأ:": ["❌ Failed to play the file. Error code:", "❌ فشل تشغيل الملف. كود الخطأ:"], "⬇️ الكود رح ينزل بملف تلقائياً": ["⬇️ Code will download as a file automatically", "⬇️ الكود رح ينزل بملف تلقائياً"], "⬇️ تنزيل الكود تلقائياً: طافي": ["⬇️ Auto-download code: off", "⬇️ تنزيل الكود تلقائياً: طافي"], "💗 صار عندي مشاعر هلق": ["💗 I have feelings now", "💗 صار عندي مشاعر هلق"], "🔄 عم أكمل طلبك اللي كان شغّال بالخلفية...": ["🔄 Continuing your request that was running in the background...", "🔄 عم أكمل طلبك اللي كان شغّال بالخلفية..."], "🔄 عم استنى الشبكة، طلبك لسا شغّال بالخلفية...": ["🔄 Waiting for the network, your request is still running in the background...", "🔄 عم استنى الشبكة، طلبك لسا شغّال بالخلفية..."], "🔇 الأصوات المستقبلية: طافية": ["🔇 Future sounds: off", "🔇 الأصوات المستقبلية: طافية"], "🔇 تم كتم الأصوات": ["🔇 Sounds muted", "🔇 تم كتم الأصوات"], "🔊 تم تفعيل الأصوات المستقبلية": ["🔊 Future sounds enabled", "🔊 تم تفعيل الأصوات المستقبلية"], "🖼️ صورة مرفقة (10 دقايق)": ["🖼️ Attached image (10 minutes)", "🖼️ صورة مرفقة (10 دقايق)"], "😄 يلا نحكي!": ["😄 Let's talk!", "😄 يلا نحكي!"], "😊 رجع مبسوط!": ["😊 Happy again!", "😊 رجع مبسوط!"], "😤 أنا زعلان... راضيني!": ["😤 I'm upset... make up with me!", "😤 أنا زعلان... راضيني!"], "🟢 Memory is local · التخزين: جهازك المحلي فقط · الحجم:": ["🟢 Memory is local · Storage: your device only · Size:", "🟢 Memory is local · التخزين: جهازك المحلي فقط · الحجم:"], "⚙️ عدادات": ["⚙️ Counters", "⚙️ عدادات"], "🌐 ترجمة": ["🌐 Translate", "🌐 ترجمة"], "🖥️": ["🖥️", "🖥️"]});
+Object.assign(rynUiText,{
+ 'محادثة':['Chat','محادثة'],'مهمة':['Task','مهمة'],'النمط':['Mode','النمط'],
+ 'اسأل __APP_NAME__':['Ask __APP_NAME__','اسأل __APP_NAME__'],
+ 'الصور':['Photos','الصور'],'الكاميرا':['Camera','الكاميرا'],'الملفات':['Files','الملفات'],
+ 'إنشاء الصور':['Create images','إنشاء الصور'],'رسم وتعديل الصور':['Draw and edit images','رسم وتعديل الصور'],
+ 'RYN Ultra':['RYN Ultra','RYN Ultra'],'فريق الذكاء الاصطناعي':['AI team','فريق الذكاء الاصطناعي'],
+ 'محادثة صوتية كلاسيكية':['Classic voice chat','محادثة صوتية كلاسيكية'],'أسمعك وأجاوبك بصوت Ryn':['I listen and answer in Ryn\u2019s voice','أسمعك وأجاوبك بصوت Ryn'],
+ 'دردشة صوتية':['Voice chat','دردشة صوتية'],'بحث':['Search','بحث'],
+ 'جاهز متى شئت':['Ready when you are','جاهز متى شئت'],
+ 'اسأل أي سؤال، أو ارفع صورة 📷 أو ملف 📎، أو اطلب كود وبيتكتب تلقائياً.':['Ask anything, upload a photo 📷 or a file 📎, or ask for code and it will be written automatically.','اسأل أي سؤال، أو ارفع صورة 📷 أو ملف 📎، أو اطلب كود وبيتكتب تلقائياً.'],
+ 'RYN Visual Brain: أنشئ صورة أو ارفع صورة وعدّلها (خلفية، إضاءة، ملابس، حذف عنصر، ترميم)...':['RYN Visual Brain: create an image or upload one and edit it (background, lighting, clothes, remove an object, restore)...','RYN Visual Brain: أنشئ صورة أو ارفع صورة وعدّلها (خلفية، إضاءة، ملابس، حذف عنصر، ترميم)...']
+});
+Object.assign(rynUiText,{"Ryn code: الشغّال وحد الاستخدام": ["Ryn code: active model and usage limit", "Ryn code: الشغّال وحد الاستخدام"], "حالة نماذج Ryn code": ["Ryn code model status", "حالة نماذج Ryn code"], "تخصيص: ذاكرة ومهارات Ryn code": ["Customize: memory and Ryn code skills", "تخصيص: ذاكرة ومهارات Ryn code"], "غير مفعّل": ["Not enabled", "غير مفعّل"], "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة": ["Local models on your device + Gemini for search · switches automatically when needed", "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة"], ": نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار.": [": local models on your device (once you add their files) and Gemini for web search and hard cases; switching is automatic when needed, and a floating button shows the active one and lets you choose.", ": نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار."], "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub": ["Smart auto · full chat with images, files and GitHub", "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub"], "بمفتاح Gemini على Render · أقوى نموذج في الجيل الرابع للبرمجة والاستنتاج (1M)": ["Uses the Gemini key on Render · strongest 4th-generation model for coding and reasoning (1M)", "بمفتاح Gemini على Render · أقوى نموذج في الجيل الرابع للبرمجة والاستنتاج (1M)"], "بمفتاح Gemini على Render · الجيل الرابع للاستنتاج وسياق 1M": ["Uses the Gemini key on Render · 4th generation for reasoning with a 1M context", "بمفتاح Gemini على Render · الجيل الرابع للاستنتاج وسياق 1M"], "بمفتاح Gemini على Render · الجيل الرابع سريع وقوي للهندسة والعلوم (1M)": ["Uses the Gemini key on Render · fast and strong 4th generation for engineering and science (1M)", "بمفتاح Gemini على Render · الجيل الرابع سريع وقوي للهندسة والعلوم (1M)"], "بمفتاح Gemini على Render · الجيل الرابع السريع للشغل اليومي والبرمجة (1M)": ["Uses the Gemini key on Render · fast 4th generation for everyday work and coding (1M)", "بمفتاح Gemini على Render · الجيل الرابع السريع للشغل اليومي والبرمجة (1M)"], "بمفتاح Gemini على Render · الأحدث للهندسة البرمجية والمشاريع": ["Uses the Gemini key on Render · the latest for software engineering and projects", "بمفتاح Gemini على Render · الأحدث للهندسة البرمجية والمشاريع"], "🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط": ["🟢 Memory is on and stored on your device only", "🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط"], "التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: ": ["Storage: your device only (never saved on the server) · Size: ", "التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: "], "🗂️ ذاكرة هالمحادثة فقط": ["🗂️ This chat’s memory only", "🗂️ ذاكرة هالمحادثة فقط"], "هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية.": ["These facts are saved with this chat only, deleted with it, and never appear in other chats.", "هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية."], "ما في ذكريات بهالمحادثة بعد.": ["No memories in this chat yet.", "ما في ذكريات بهالمحادثة بعد."], "«تذكّر...» بالشات بتنحفظ:": ["When you say “remember…” in chat, save it:", "«تذكّر...» بالشات بتنحفظ:"], "بهالمحادثة فقط": ["In this chat only", "بهالمحادثة فقط"], "بكل المحادثات": ["In all chats", "بكل المحادثات"], "📌 ذكريات عامة (بكل المحادثات)": ["📌 General memories (in all chats)", "📌 ذكريات عامة (بكل المحادثات)"], "معلومة بتخص هالمحادثة بس...": ["A fact about this chat only...", "معلومة بتخص هالمحادثة بس..."], "انقلها للذاكرة العامة": ["Move to general memory", "انقلها للذاكرة العامة"], "حذف من هالمحادثة": ["Delete from this chat", "حذف من هالمحادثة"], "انضافت لذاكرة هالمحادثة 🗂️": ["Added to this chat’s memory 🗂️", "انضافت لذاكرة هالمحادثة 🗂️"], "🗂️ حفظتها بذاكرة هالمحادثة": ["🗂️ Saved to this chat’s memory", "🗂️ حفظتها بذاكرة هالمحادثة"], "🧠 حفظتها بالذاكرة العامة": ["🧠 Saved to general memory", "🧠 حفظتها بالذاكرة العامة"], "عندي هالمعلومة من قبل 🧠": ["I already have this fact 🧠", "عندي هالمعلومة من قبل 🧠"], "انتقلت للذاكرة العامة 🧠": ["Moved to general memory 🧠", "انتقلت للذاكرة العامة 🧠"], "🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة": ["🗂️ New fact saved to this chat’s memory", "🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة"], "بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف.": ["Works only when you choose Ryn code. Enable a ready-made skill, or add your own by typing it or uploading a file.", "بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف."], "نشطة (": ["Active (", "نشطة ("], "مقترحة (": ["Suggested (", "مقترحة ("], "ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك.": ["No active skills. Enable one of the suggestions or add your own.", "ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك."], "مراجعة الكود": ["Code review", "مراجعة الكود"], "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب": ["Checks bugs, edge cases and security before answering", "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب"], "كتابة اختبارات": ["Write tests", "كتابة اختبارات"], "يكتب اختبارات للكود اللي بيطلّعو": ["Writes tests for the code it produces", "يكتب اختبارات للكود اللي بيطلّعو"], "شرح مبسّط": ["Simple explanation", "شرح مبسّط"], "شرح قصير بعد الكود بالعربي البسيط": ["A short explanation after the code in plain Arabic", "شرح قصير بعد الكود بالعربي البسيط"], "أمان أولاً": ["Security first", "أمان أولاً"], "يتجنب الثغرات ويتحقق من المدخلات": ["Avoids vulnerabilities and validates inputs", "يتجنب الثغرات ويتحقق من المدخلات"], "تحسين الأداء": ["Performance tuning", "تحسين الأداء"], "يهتم بالسرعة والتعقيد ويذكر المقايضات": ["Cares about speed and complexity and mentions trade-offs", "يهتم بالسرعة والتعقيد ويذكر المقايضات"], "كود كامل": ["Complete code", "كود كامل"], "ملفات كاملة جاهزة للتشغيل بدون اختصار": ["Complete, ready-to-run files with no shortcuts", "ملفات كاملة جاهزة للتشغيل بدون اختصار"], "خطة أولاً": ["Plan first", "خطة أولاً"], "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ": ["For big tasks it gives a short plan before executing", "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ"], "تعديل بأقل تغيير": ["Minimal changes", "تعديل بأقل تغيير"], "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي": ["When fixing, it changes only what is needed and does not rewrite the rest", "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي"], "إضافة مهارة": ["Add skill", "إضافة مهارة"], "تفعيل": ["Enable", "تفعيل"], "🎨 RYN Visual Brain (توليد وتعديل صور)": ["🎨 RYN Visual Brain (image generation and editing)", "🎨 RYN Visual Brain (توليد وتعديل صور)"]});
 const rynUiPrefixKeys=Object.keys(rynUiText).filter(k=>/[\s:(]$/.test(k)).sort((a,b)=>b.length-a.length);
 const rynFragMap={};Object.keys(rynUiText).forEach(k=>{rynFragMap[k.trim()]=String(rynUiText[k][0]).trim()});
 const rynFragKeys=Object.keys(rynFragMap).filter(k=>k.length>=2).sort((a,b)=>b.length-a.length);
@@ -3349,12 +3514,15 @@ function rynFrag(s){
   }
   return out;
 }
+function rynFull(t){try{if(rynUiLang!=='en')return t;let o=rynTr(t);if(/[\u0600-\u06FF]/.test(o))o=rynFrag(String(o));return o}catch(e){return t}}
 function rynFixNode(node){
   const cur=node.nodeValue;if(cur==null)return;
   const st=rynTextState.get(node);
   const raw=(st&&cur===st.set)?st.orig:cur;
   let out=rynTr(raw);
-  if(rynUiLang==='en'&&out===raw&&!(node.parentElement&&node.parentElement.closest('#msgs'))){try{out=rynFrag(raw)}catch(e){}}
+  /* لو بقي عربي (مثلاً بعد ترجمة بادئة فقط) بنكمّل بترجمة الأجزاء، إلا برسائل الشات */
+  if(rynUiLang==='en'&&/[\u0600-\u06FF]/.test(out)&&!(node.parentElement&&node.parentElement.closest('#msgs'))){try{out=rynFrag(out)}catch(e){}}
+  if(rynUiLang==='en'&&/[\u0660-\u0669]/.test(out)&&!(node.parentElement&&node.parentElement.closest('#msgs')))out=out.replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660));
   if(out!==cur)node.nodeValue=out;
   rynTextState.set(node,{orig:raw,set:out});
 }
@@ -3384,7 +3552,7 @@ const rynObs=new MutationObserver(()=>{
   rynDomRaf=requestAnimationFrame(()=>{rynDomRaf=0;rynObs.disconnect();try{rynApplyDom()}finally{const r=document.body||document.getElementById('app');if(r)rynObs.observe(r,{childList:true,subtree:true,characterData:true})}});
 });
 {const r0=document.body||document.getElementById('app');if(r0)rynObs.observe(r0,{childList:true,subtree:true,characterData:true})}
-function applyRynUiLanguage(){const en=rynUiLang==='en';document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl';document.title=en?'RYN · AI Assistant':'RYN · مساعد ذكي';const btn=document.getElementById('langBtn');if(btn){btn.textContent=en?'🌐 العربية':'🌐 English';btn.title=en?'Switch to Arabic':'التبديل إلى الإنجليزية'};const inp=document.getElementById('inp');if(inp)inp.placeholder=en?'Write a message...':'اكتب رسالة...';
+function applyRynUiLanguage(){const en=rynUiLang==='en';document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl';document.title=en?'RYN · AI Assistant':'RYN · مساعد ذكي';const btn=document.getElementById('langBtn');if(btn){btn.textContent=en?'🌐 العربية':'🌐 English';btn.title=en?'Switch to Arabic':'التبديل إلى الإنجليزية'};try{setPh()}catch(e){}
  rynApplyDom();
 const memBtnEl=document.getElementById('memBtn');if(memBtnEl&&memBtnEl.childNodes.length){const first=memBtnEl.childNodes[0];if(first.nodeType===Node.TEXT_NODE)first.nodeValue=en?'🎛️ Customize ':'🎛️ تخصيص '}
 }
@@ -4435,7 +4603,7 @@ def describe(mid, ready=True, model=""):
     if mid == "img:flux":
         return "Understand · Plan · Create or Edit" if ready else "غير مفعّل"
     if mid == "code":
-        return "سلسلة نماذج مجانية مرتّبة من الأقوى للأضعف · بيتحوّل تلقائياً لما يخلص حدّ نموذج"
+        return "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة"
     if mid == "gemini":
         return "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub"
     if mid.startswith("gemini:"):

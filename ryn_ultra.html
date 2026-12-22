@@ -440,7 +440,7 @@ function applyUltraLanguage(){
  document.querySelectorAll('[data-ar][data-en]').forEach(el=>el.textContent=uiLang==='ar'?el.dataset.ar:el.dataset.en);
  document.querySelectorAll('[data-placeholder-ar]').forEach(el=>el.placeholder=uiLang==='ar'?el.dataset.placeholderAr:el.dataset.placeholderEn);
  $('#langToggle').textContent=uiLang==='ar'?'EN':'عربي';
- $('#langToggle').title=uiLang==='ar'?'Switch to English':'التبديل إلى العربية';
+ $('#langToggle').title=uiLang==='ar'?'Switch to English':'Switch to Arabic';
  if($('#memToggle'))$('#memToggle').title=d.memTitle;if($('#scrollTopBtn'))$('#scrollTopBtn').title=d.scrollTop;if($('#scrollBotBtn'))$('#scrollBotBtn').title=d.scrollBot;if($('#collapseAll'))$('#collapseAll').textContent=allCollapsed?d.expandAll:d.collapseAll;document.querySelectorAll('#transcript .msg-toggle').forEach(b=>{const c=b.previousElementSibling;if(c)b.textContent=c.classList.contains('collapsed')?d.showMore:d.showLess});
  if(!sessionId&&$('#decision'))$('#decision').textContent=d.reportEmpty;
  const empty=$('#transcript .empty');if(empty){empty.querySelector('strong').textContent=d.empty;empty.querySelector('p').textContent=d.emptyHint}
@@ -454,7 +454,7 @@ $('#soundToggle').textContent=ultraSound?'🔊':'🔇';$('#soundToggle').onclick
 const originalAppendMessage=appendMessage;appendMessage=function(e){originalAppendMessage(e);if(e.type==='agent_message'||e.type==='agent_final')ultraBeep('speaker');if(e.type==='meeting_completed')ultraBeep('done')};
 const originalEmptyTranscript=emptyTranscript;emptyTranscript=function(){originalEmptyTranscript();applyUltraLanguage()};
 applyUltraLanguage();
-async function init(){try{const d=await api('/api/v1/ultra/status',{headers:{}});renderAgents(d.agents);for(const a of d.agents)if(!a.online&&a.reason){const c=agentCard(a.id);if(c)c.title=a.reason}}catch(e){$('#overallStatus').textContent=t('unableCheck')}refreshSessions()}
+async function init(){try{const d=await api('/api/v1/ultra/status',{headers:{}});renderAgents(d.agents);for(const a of d.agents)if(!a.online&&a.reason){const c=agentCard(a.id);if(c)c.title=(uiLang==='en'?String(a.reason).replace('غير متاح','unavailable'):a.reason)}}catch(e){$('#overallStatus').textContent=t('unableCheck')}refreshSessions()}
 if(window.RynMem)window.RynMem.mountButton($('#memToggle'),$('#memCount'));
 $('#scrollTopBtn').onclick=scrollToTop;
 $('#scrollBotBtn').onclick=()=>scrollToLatest(true);
