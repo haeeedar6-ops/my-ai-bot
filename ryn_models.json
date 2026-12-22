@@ -1,6 +1,6 @@
 {
   "_help": "سجل النماذج المحلية. زيد نموذج جديد بإضافة عنصر بـ local. file يقبل اسم ملف أو نمط (مثال SmolLM2-1.7B-Instruct*.gguf). role: code أو chat. tier: 1 قوي، 2 كويس، 3 صغير.",
-  "models_dir": "models",
+  "models_dir": "",
   "local": [
     {"id": "deepseek_coder_67b", "label": "DeepSeek-Coder 6.7B", "file": "deepseek-coder-6.7b-instruct*Q4_K_M*.gguf", "role": "code", "ctx": 4096, "tier": 2},
     {"id": "qwen_coder_15b", "label": "Qwen2.5-Coder 1.5B", "file": "qwen2.5-coder-1.5b-instruct-q8_0.gguf", "role": "code", "ctx": 8192, "tier": 3},

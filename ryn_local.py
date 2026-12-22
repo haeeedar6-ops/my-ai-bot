@@ -47,9 +47,55 @@ def save_registry(reg: Dict[str, Any], path: Optional[str] = None) -> None:
     os.replace(tmp, p)
 
 
+def data_dir() -> str:
+    return os.environ.get("RYN_DATA_DIR") or os.path.join(os.path.expanduser("~"), ".ryn-code")
+
+
+def is_android() -> bool:
+    return bool(os.environ.get("ANDROID_ROOT") and os.environ.get("ANDROID_DATA")) or os.path.isdir("/storage/emulated/0")
+
+
+def default_models_dir() -> str:
+    """مكان ثابت على الجهاز (مو داخل المشروع): ويندوز C:\\Users\\اسمك\\RynModels، أندرويد /storage/emulated/0/RynModels."""
+    if is_android() and os.path.isdir("/storage/emulated/0"):
+        return "/storage/emulated/0/RynModels"
+    return os.path.join(os.path.expanduser("~"), "RynModels")
+
+
+def _user_models_dir() -> str:
+    try:
+        with open(os.path.join(data_dir(), "ryn_code_settings.json"), "r", encoding="utf-8") as f:
+            return str(json.load(f).get("models_dir") or "").strip()
+    except Exception:
+        return ""
+
+
 def models_dir(reg: Dict[str, Any]) -> str:
-    d = os.environ.get("RYN_MODELS_DIR") or reg.get("models_dir") or "models"
-    return d if os.path.isabs(d) else os.path.join(os.path.dirname(registry_path()), d)
+    """الأولوية: متغير RYN_MODELS_DIR، ثم المسار يلي حطيتو بالعدادات، ثم المسجّل بالسجل، ثم المكان الافتراضي على الجهاز."""
+    d = os.environ.get("RYN_MODELS_DIR") or _user_models_dir() or str(reg.get("models_dir") or "").strip()
+    if d:
+        return d if os.path.isabs(d) else os.path.join(os.path.dirname(registry_path()), d)
+    d = default_models_dir()
+    try:
+        if not os.path.isdir(d):
+            os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, "README.txt"), "w", encoding="utf-8") as f:
+                f.write("حط ملفات النماذج (.gguf) هون، وملف llama-server بنفس المجلد. Ryn code بيكتشفها لحالو.\n")
+    except OSError:
+        pass
+    return d
+
+
+def check_models_dir(path: str) -> str:
+    """بيتأكد إنو المسار مطلق وبينفع نكتب فيه، وبيرجّعو. بيرمي ValueError إذا لأ."""
+    p = os.path.expanduser(str(path or "").strip())
+    if not p or not os.path.isabs(p):
+        raise ValueError("اكتب المسار كامل (مثال: C:\\Users\\اسمك\\RynModels أو /storage/emulated/0/RynModels)")
+    try:
+        os.makedirs(p, exist_ok=True)
+    except OSError:
+        raise ValueError("ما قدرت أفتح هالمجلد، تأكد من المسار والصلاحيات")
+    return p
 
 
 def find_file(reg: Dict[str, Any], pattern: str) -> str:
@@ -146,7 +192,7 @@ def server_binary() -> str:
     p = os.environ.get("RYN_LLAMA_SERVER", "")
     if p and os.path.isfile(p):
         return p
-    dirs = [os.path.join(HERE, "bin"), models_dir(load_registry()), HERE]
+    dirs = [os.path.join(HERE, "bin"), models_dir(load_registry()), os.path.join(data_dir(), "bin"), HERE]
     for n in ("llama-server", "llama-server.exe"):
         for base in dirs:
             f = os.path.join(base, n)

@@ -1292,7 +1292,6 @@ def mount_web():
 mount_web()
 
 if __name__ == "__main__":
-    import local_models
-    if not GEMINI_API_KEY and not local_models.available():
+    if not GEMINI_API_KEY:
         raise SystemExit("❌ GEMINI_API_KEY ناقص بالـ Environment Variables")
     app.run(host="0.0.0.0", port=PORT)

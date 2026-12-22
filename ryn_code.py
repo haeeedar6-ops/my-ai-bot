@@ -161,8 +161,10 @@ class RynCode:
                 "llama_server": ryn_local.server_binary()}
 
     def update_settings(self, mode: Optional[str] = None, selected: Optional[str] = None,
-                        gemini_api_key: Optional[str] = None) -> None:
+                        gemini_api_key: Optional[str] = None, models_dir: Optional[str] = None) -> None:
         with self._lock:
+            if models_dir is not None:
+                self._settings["models_dir"] = ryn_local.check_models_dir(models_dir) if str(models_dir).strip() else ""
             if mode in ("auto", "manual"):
                 self._settings["mode"] = mode
             if selected is not None:
@@ -504,6 +506,7 @@ class RynCode:
                 "last": last[1] if last else "",
                 "all_exhausted": bool(models) and not alive,
                 "mode": "manual" if manual else "auto", "selected": sel,
+                "models_dir": ryn_local.models_dir(ryn_local.load_registry()),
                 "models": models,
                 "missing_keys": sum(1 for c in cands if not self.has_key(c)),
                 "note": "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google.",

@@ -272,10 +272,11 @@ button{font-family:inherit;cursor:pointer}
 .mtxt{min-height:68px;resize:vertical;line-height:1.5}
 .madd{display:flex;gap:6px}
 .madd button{background:var(--g);color:#031a10;border:0;border-radius:10px;padding:0 13px;font-weight:800;font-size:16px;flex:none}
-#memList{display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto}
+#memList,#cmemList{display:flex;flex-direction:column;gap:5px;max-height:140px;overflow-y:auto}
 .mitem{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(var(--acc-rgb),.11);border:1px solid rgba(var(--acc-rgb),.3);border-radius:9px;padding:6px 9px;font-size:12.5px;color:var(--txt)}
 .mitem span{flex:1;min-width:0;overflow-wrap:anywhere}
 .mitem button{background:none;border:0;color:var(--red);font-size:14px;flex:none;padding:2px 4px}
+.mitem .mup{color:var(--g)}
 .mbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .mbtns button,.msave{padding:10px;border-radius:12px;font-size:12.5px;font-weight:700;border:1.5px solid rgba(var(--acc-rgb),.55);background:rgba(var(--acc-rgb),.15);color:var(--txt)}
 .mbtns button:hover{border-color:var(--g);color:var(--g)}
@@ -1167,7 +1168,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
 <div id="memModal" hidden>
   <div class="mbox">
     <div class="mh"><span>🎛️ تخصيص</span><button id="memClose" aria-label="إغلاق">✕</button></div>
-    <div class="cu-tabs" id="cuTabs"><button type="button" class="on" data-tab="skills">المهارات</button><button type="button" data-tab="mem">الذاكرة</button></div>
+    <div class="cu-tabs" id="cuTabs"><button type="button" class="on" data-tab="mem">الذاكرة</button><button type="button" data-tab="skills">المهارات</button></div>
     <div id="cuSkills" class="cu-pane mbody">
       <div class="sk-top">
         <div><h2>المهارات</h2><p>بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف.</p></div>
@@ -1178,7 +1179,7 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
     <div id="cuMem" class="cu-pane" hidden>
     <div class="mbody">
       <div class="msec" style="background:rgba(0,255,157,.07);border:1px solid rgba(0,255,157,.28);border-radius:12px;padding:8px 10px">
-        <label><span>🟢 Memory is local — الذاكرة محلية على جهازك فقط</span><input type="checkbox" id="memOn" checked style="width:18px;height:18px;accent-color:var(--g)"></label>
+        <label><span>🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط</span><input type="checkbox" id="memOn" checked style="width:18px;height:18px;accent-color:var(--g)"></label>
         <small id="memStorageMeta">الموقع: تخزين الجهاز المحلي (IndexedDB / LocalStorage) · الحجم: 0 KB · آخر نسخ احتياطي: لم يتم بعد · لا يتم حفظ الذاكرة الشخصية على السيرفر.</small>
       </div>
       <div class="msec">
@@ -1187,7 +1188,18 @@ html[dir="ltr"] .bubble{text-align:left}html[dir="ltr"] .minp,html[dir="ltr"] .m
         <textarea class="mtxt" id="memCustom" placeholder="كيف بتحب Ryn يجاوبك؟ شو اهتماماتك أو مجالك؟ (مثال: جاوبني باختصار، بهتم ببايثون وجافاسكربت...)"></textarea>
       </div>
       <div class="msec">
-        <label><span>📌 ذكريات محفوظة على هاتفك</span><small id="memStat">0 معلومة</small></label>
+        <label><span>🗂️ ذاكرة هالمحادثة فقط</span><small id="cmemStat">0 معلومة</small></label>
+        <small>هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية.</small>
+        <div class="madd">
+          <input class="minp" id="cmemNew" placeholder="معلومة بتخص هالمحادثة بس...">
+          <button type="button" id="cmemAddBtn" title="إضافة">＋</button>
+        </div>
+        <div id="cmemList"></div>
+        <label><span>«تذكّر...» بالشات بتنحفظ:</span>
+          <select class="minp" id="memScope" style="width:auto"><option value="chat">بهالمحادثة فقط</option><option value="global">بكل المحادثات</option></select></label>
+      </div>
+      <div class="msec">
+        <label><span>📌 ذكريات عامة (بكل المحادثات)</span><small id="memStat">0 معلومة</small></label>
         <small>💡 فينك تضيف هون يدوياً، أو تقول بالشات «تذكر أني...» وبيحفظها تلقائياً!</small>
         <div class="madd">
           <input class="minp" id="memNew" placeholder="أضف معلومة يتذكرها عنك دايماً...">
@@ -1480,6 +1492,36 @@ function selectRelevantMemoryForRequest(queryText){
     facts:matched.slice(0,12)
   };
 }
+const CMEM_MAX=60;
+function memScope(){try{return localStorage.getItem('ryn_mem_scope')==='global'?'global':'chat'}catch(e){return 'chat'}}
+function activeChat(){try{return store.cur?curChat():null}catch(e){return null}}
+function chatMemFacts(c){return c&&Array.isArray(c.cmem)?c.cmem:[]}
+function addChatFact(c,txt){
+  const t=String(txt||'').trim().slice(0,400);if(!c||!t)return false;
+  if(hasSecretPattern(t)){toast('⛔ تم رفض حفظ نص يحتوي على مفتاح سري أو كلمة مرور بالذاكرة');return false}
+  if(!Array.isArray(c.cmem))c.cmem=[];
+  if(window.RynMem){const r=window.RynMem.addFact(t,{facts:c.cmem});if(!r.ok)return false}
+  else{if(c.cmem.some(x=>String(x).toLowerCase()===t.toLowerCase()))return false;c.cmem.unshift(t)}
+  if(c.cmem.length>CMEM_MAX)c.cmem.length=CMEM_MAX;
+  saveStore();try{saveToIndexedDB(c.id,c)}catch(e){}
+  updateMemUI();return true;
+}
+/* حفظ تلقائي حسب الاختيار: بهالمحادثة فقط (الافتراضي) أو للذاكرة العامة */
+function addAutoFact(txt,chat){
+  if(memScope()==='global')return addMemFact(txt);
+  return addChatFact(chat||activeChat(),txt);
+}
+/* ذاكرة الطلب = أنسب معلومات هالمحادثة + الذاكرة العامة (الاسم والتفضيلات) */
+function memoryForRequest(text){
+  const base=selectRelevantMemoryForRequest(text);
+  const cf=chatMemFacts(activeChat());
+  if(!cf.length||!base||base.enabled===false)return base;
+  let pick=cf.slice(0,8);
+  if(window.RynMem)pick=window.RynMem.select({enabled:true,facts:cf},text,{k:8,min:3}).facts;
+  const seen={},facts=[];
+  pick.concat(base.facts||[]).forEach(f=>{const k=String(f).toLowerCase();if(!seen[k]){seen[k]=1;facts.push(String(f))}});
+  return Object.assign({},base,{facts:facts.slice(0,12)});
+}
 function updateMemUI(){
   const cnt=(mem.facts?mem.facts.length:0)+(mem.name.trim()?1:0)+(mem.custom.trim()?1:0);
   const cEl=$('#memCnt');if(cEl)cEl.textContent=cnt;
@@ -1490,7 +1532,13 @@ function updateMemUI(){
     let rawLen=0;try{rawLen=(localStorage.getItem(MEM_LS)||'').length}catch(e){}
     const kb=(rawLen/1024).toFixed(1);
     const bk=mem.lastBackupAt?new Date(mem.lastBackupAt).toLocaleString('ar-SY'):'لم يتم بعد';
-    metaEl.textContent='🟢 Memory is local · التخزين: جهازك المحلي فقط · الحجم: '+kb+' KB · آخر نسخ احتياطي: '+bk;
+    metaEl.textContent='التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: '+kb+' KB · آخر نسخ احتياطي: '+bk;
+  }
+  const cl=$('#cmemList');
+  if(cl){
+    const ch=activeChat(),cf=chatMemFacts(ch);
+    const cs=$('#cmemStat');if(cs)cs.textContent=cf.length+' معلومة';
+    cl.innerHTML=cf.length?cf.map((f,i)=>'<div class="mitem"><span>'+esc(f)+'</span><button type="button" data-cup="'+i+'" title="انقلها للذاكرة العامة" class="mup">⬆️</button><button type="button" data-cdel="'+i+'" title="حذف من هالمحادثة">✕</button></div>').join(''):'<small style="text-align:center;padding:6px">ما في ذكريات بهالمحادثة بعد.</small>';
   }
   const lst=$('#memList');
   if(lst){
@@ -1507,8 +1555,9 @@ function openMemModal(){
   $('#memOn').checked=mem.enabled!==false;
   $('#memName').value=mem.name||'';
   $('#memCustom').value=mem.custom||'';
+  const sc=$('#memScope');if(sc)sc.value=memScope();
   updateMemUI();
-  try{setCuTab('skills');renderSkills()}catch(e){}
+  try{setCuTab('mem');renderSkills()}catch(e){}
   $('#memModal').hidden=false;
 }
 function closeMemModal(){$('#memModal').hidden=true}
@@ -1527,6 +1576,15 @@ $('#memModal').onclick=e=>{if(e.target===$('#memModal'))closeMemModal()};
 $('#memAddBtn').onclick=()=>{const v=$('#memNew').value.trim();if(v){addMemFact(v);$('#memNew').value='';toast('انضافت للذاكرة 🧠')}};
 $('#memSearch').addEventListener('input',()=>updateMemUI());
 $('#memNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#memAddBtn').click()}});
+$('#cmemAddBtn').onclick=()=>{const v=$('#cmemNew').value.trim();if(v&&addChatFact(activeChat(),v)){$('#cmemNew').value='';toast('انضافت لذاكرة هالمحادثة 🗂️')}};
+$('#cmemNew').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#cmemAddBtn').click()}});
+$('#cmemList').addEventListener('click',e=>{
+  const c=activeChat();if(!c||!Array.isArray(c.cmem))return;
+  const d=e.target.closest('[data-cdel]'),u=e.target.closest('[data-cup]');
+  if(d){c.cmem.splice(+d.dataset.cdel,1);saveStore();try{saveToIndexedDB(c.id,c)}catch(_e){}updateMemUI()}
+  else if(u){const f=c.cmem[+u.dataset.cup];if(f&&addMemFact(f)){c.cmem.splice(+u.dataset.cup,1);saveStore();try{saveToIndexedDB(c.id,c)}catch(_e){}updateMemUI();toast('انتقلت للذاكرة العامة 🧠')}}
+});
+$('#memScope').addEventListener('change',e=>{try{localStorage.setItem('ryn_mem_scope',e.target.value==='global'?'global':'chat')}catch(_e){}});
 $('#memList').addEventListener('click',e=>{const b=e.target.closest('[data-mdel]');if(b){mem.facts.splice(+b.dataset.mdel,1);saveMem()}});
 $('#memSave').onclick=()=>{
   mem.enabled=$('#memOn').checked;
@@ -1575,7 +1633,7 @@ const curChat=()=>store.chats.find(c=>c.id===store.cur);
 const M=()=>curChat().msgs;
 function saveStore(){
   let chats=store.chats.slice(0,MAX_CHATS).map(c=>({id:c.id,title:c.title,ts:c.ts,
-    msgs:c.msgs.slice(-80).map(m=>({role:m.role,text:String(m.text).slice(0,40000),note:m.note,err:m.err,file:m.file,dfile:m.dfile,dfiles:m.dfiles,img:(m.img&&m.img.length<150000)?m.img:undefined}))}));
+    cmem:Array.isArray(c.cmem)?c.cmem.slice(0,60):undefined,msgs:c.msgs.slice(-80).map(m=>({role:m.role,text:String(m.text).slice(0,40000),note:m.note,err:m.err,file:m.file,dfile:m.dfile,dfiles:m.dfiles,img:(m.img&&m.img.length<150000)?m.img:undefined}))}));
   for(;;){
     try{localStorage.setItem(LS,JSON.stringify({cur:store.cur,chats}));return}
     // ما في مساحة: بينزّل الأقدم مرة واحدة (عشان ما تتجمّد الواجهة مع 100 محادثة)
@@ -1596,6 +1654,8 @@ function saveToIndexedDB(convId,chatData){
       const tx=db.transaction(RYN_IDB_STORE,'readwrite');
       tx.objectStore(RYN_IDB_STORE).put({id:convId,updatedAt:Date.now(),data:chatData});
       tx.oncomplete=()=>{
+        /* السيرفر بيعرف المحادثة بس بعد أول رد؛ قبلها التأكيد بيرجع 403 بلا فايدة */
+        if(!chatData||!Array.isArray(chatData.msgs)||!chatData.msgs.some(m=>m.role==='model'))return;
         api('/api/v2/conversations/'+encodeURIComponent(convId)+'/sync-confirm',{method:'POST',body:JSON.stringify({device_id:'browser_indexeddb'})}).catch(()=>{});
       };
     };
@@ -2272,14 +2332,14 @@ function newChat(silent){
   if(c&&!c.msgs.length&&!silent){closeDrawer();return}
   const n={id:uid(),title:'محادثة جديدة',ts:Date.now(),msgs:[]};
   store.chats.unshift(n);store.cur=n.id;
-  if(!silent){saveStore();render();drawDrawer();closeDrawer();clearFile();say('محادثة جديدة، تفضّل 🙂')}
+  if(!silent){saveStore();render();drawDrawer();closeDrawer();clearFile();try{updateMemUI()}catch(e){}say('محادثة جديدة، تفضّل 🙂')}
 }
-function switchChat(id){store.cur=id;saveStore();render();drawDrawer();closeDrawer();clearFile()}
+function switchChat(id){store.cur=id;saveStore();render();drawDrawer();closeDrawer();clearFile();try{updateMemUI()}catch(e){}}
 function delChat(id){
   store.chats=store.chats.filter(c=>c.id!==id);
   if(!store.chats.length)newChat(true);
   if(!store.chats.find(c=>c.id===store.cur))store.cur=store.chats[0].id;
-  saveStore();render();drawDrawer();
+  saveStore();render();drawDrawer();try{updateMemUI()}catch(e){}
 }
 function ago(ts){const s=(Date.now()-ts)/1000;if(s<60)return 'الآن';if(s<3600)return 'قبل '+Math.floor(s/60)+' د';if(s<86400)return 'قبل '+Math.floor(s/3600)+' س';return 'قبل '+Math.floor(s/86400)+' يوم'}
 /* ===== إضافة: بحث بالمحادثات (العنوان + نص الرسائل) ===== */
@@ -2488,8 +2548,8 @@ async function applyCompletedJobPayload(j,targetChatId){
   }else{
     const full=j.text||'(رد فاضي)';
     if(Array.isArray(j.memories)&&j.memories.length){
-      let added=0;j.memories.forEach(x=>{if(addMemFact(x))added++});
-      if(added)toast('🧠 انحفظت معلومة جديدة بذاكرة جهازك');
+      let added=0;j.memories.forEach(x=>{if(addAutoFact(x,chatObj))added++});
+      if(added)toast(memScope()==='global'?'🧠 انحفظت معلومة جديدة بذاكرة جهازك':'🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة');
     }
     const dfs=(j.files&&j.files.length?j.files:(j.file?[j.file]:[])).map(f=>({name:f.name,url:'/api/download/'+f.id,ext:f.ext,size:f.size,auto:!!f.auto}));
     if(dfs.length)say(dfs.some(f=>f.auto)?'نزّلتلك الكود بملف 💾':'جهزتلك ملف التحميل 💾');
@@ -2585,13 +2645,13 @@ async function send(){
   sfx.send();setBot('thinking');acquireWakeLock();
   say(isImg?'عم أرسم 🎨...':(/(python|javascript|html|css|sql|كود|برمج|code)/i.test(text)?'عم أكتب الكود 💻':($('#chip').hidden?'عم أفكّر...':'عم أقرا المرفق 📎')));
   render();saveStore();
-  try{if(!isImg&&window.RynMem){const cap=window.RynMem.captureFromText(text);if(cap&&cap.ok)loadMem()}}catch(_cap){}
+  try{if(!isImg&&window.RynMem){const dt=window.RynMem.detect(text);if(dt&&dt.fact){const okc=addAutoFact(dt.fact,activeChat());toast(okc?(memScope()==='global'?'🧠 حفظتها بالذاكرة العامة':'🗂️ حفظتها بذاكرة هالمحادثة'):'عندي هالمعلومة من قبل 🧠')}}}catch(_cap){}
   let ok=true;
   try{
     let r=null,d=null;
     for(let postTry=0;postTry<3&&!aborted;postTry++){
       try{
-        r=await api(isImg?'/api/image':'/api/chat',{method:'POST',body:JSON.stringify(isImg?{prompt:text}:{message:text,conversation_id:store.cur,history:hist,memory:selectRelevantMemoryForRequest(text),emo:emo,skills:(current==='code'?rynSkillsSelected():[]),custom_skills:(current==='code'?rynCustomSelected():[])})});
+        r=await api(isImg?'/api/image':'/api/chat',{method:'POST',body:JSON.stringify(isImg?{prompt:text}:{message:text,conversation_id:store.cur,history:hist,memory:memoryForRequest(text),emo:emo,skills:(current==='code'?rynSkillsSelected():[]),custom_skills:(current==='code'?rynCustomSelected():[])})});
         d=await r.json();
         break;
       }catch(postErr){
@@ -2977,7 +3037,7 @@ async function rcLoad(){
 function rcPaint(d){
   const box=$('#rcBody');if(!box)return;
   if(rcView==='settings'){return}
-  if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في نماذج بعد. حط ملفات GGUF بمجلد models أو ضيف مفتاح Gemini من ⚙️ عدادات.</small><div class="rc-foot"><button class="rc-btn" data-rc="settings" type="button">⚙️ عدادات</button></div>';return}
+  if(!d||!d.models||!d.models.length){box.innerHTML='<small class="rc-empty">ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك: <b>'+esc((d&&d.models_dir)||'')+'</b> أو ضيف مفتاح Gemini من ⚙️ عدادات.</small><div class="rc-foot"><button class="rc-btn" data-rc="settings" type="button">⚙️ عدادات</button></div>';return}
   const manual=d.mode==='manual';
   let h='<div class="rc-mode"><button class="rc-btn'+(manual?'':' on')+'" data-rc="auto" type="button">🔄 تلقائي</button><button class="rc-btn'+(manual?' on':'')+'" data-rc="manual" type="button">👆 يدوي</button></div>';
   if(d.all_exhausted)h+='<div class="rc-act bad">⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini.</div>';
@@ -3010,7 +3070,7 @@ async function rcSettings(){
     (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات السيرفر.</small>':'')+'</div>';
   h+='<div class="rc-set"><label>💾 النماذج المحلية</label>'+((d.local||[]).map(m=>'<div class="rc-item"><div class="rc-row"><b>'+esc(m.label)+'</b><small>'+esc(m.file)+'</small><span class="rc-st '+(m.found?'ok':'bad')+'">'+(m.found?'موجود':'الملف ناقص')+'</span></div>'+(m.auto?'<small>مكتشف تلقائياً من المجلد</small>':'<button class="rc-btn sm" data-rc="rm" data-id="'+esc(m.id)+'" type="button">حذف من القائمة</button>')+'</div>').join('')||'<small class="rc-empty">ما في نماذج مسجّلة</small>')+'</div>';
   h+='<div class="rc-set"><label>➕ ضيف نموذج محلي</label><input id="rcNName" placeholder="الاسم (مثال: Qwen 7B)"><input id="rcNFile" placeholder="اسم ملف GGUF بمجلد models"><select id="rcNRole"><option value="code">كود</option><option value="chat">محادثة</option></select><input id="rcNCtx" type="number" value="4096" placeholder="ctx"><button class="rc-btn" data-rc="addm" type="button">إضافة</button></div>';
-  h+='<div class="rc-foot">مجلد النماذج: '+esc(s.models_dir||'')+'<br>llama-server: '+esc(s.llama_server||'مو موجود ❌')+'</div><div class="rc-foot"><button class="rc-btn" data-rc="back" type="button">⬅️ رجوع</button></div>';
+  h+='<div class="rc-set"><label>📁 مجلد النماذج على جهازك</label><input id="rcDir" value="'+esc(s.models_dir||'')+'"><button class="rc-btn" data-rc="savedir" type="button">حفظ المجلد</button><small>انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم.</small></div><div class="rc-foot">llama-server: '+esc(s.llama_server||'مو موجود ❌')+'</div><div class="rc-foot"><button class="rc-btn" data-rc="back" type="button">⬅️ رجوع</button></div>';
   box.innerHTML=h;
 }
 async function rcPost(body){try{const r=await api('/api/ryn-code/settings',{method:'POST',body:JSON.stringify(body)});return r.ok}catch(e){return false}}
@@ -3024,6 +3084,9 @@ document.addEventListener('click',async e=>{
     if(a==='settings')return rcSettings();
     if(a==='back'){rcView='';await rcLoad();return rcPaint(rcData)}
     if(a==='savekey'){const v=($('#rcKey').value||'').trim();if(!v)return;if(await rcPost({gemini_api_key:v})){$('#rcKey').value='';rcSettings();rcLoad()}return}
+    if(a==='savedir'){const v=($('#rcDir').value||'').trim();if(!v)return;
+      try{const r=await api('/api/ryn-code/settings',{method:'POST',body:JSON.stringify({models_dir:v})});const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||'تعذّر حفظ المجلد');return}}catch(e){return}
+      rcSettings();rcLoad();return}
     if(a==='rm'){if(await rcPost({remove_model:btn.dataset.id})){rcSettings();rcLoad()}return}
     if(a==='addm'){
       const name=($('#rcNName').value||'').trim(),file=($('#rcNFile').value||'').trim();if(!name||!file)return;
@@ -3323,7 +3386,7 @@ const rynObs=new MutationObserver(()=>{
 {const r0=document.body||document.getElementById('app');if(r0)rynObs.observe(r0,{childList:true,subtree:true,characterData:true})}
 function applyRynUiLanguage(){const en=rynUiLang==='en';document.documentElement.lang=en?'en':'ar';document.documentElement.dir=en?'ltr':'rtl';document.title=en?'RYN · AI Assistant':'RYN · مساعد ذكي';const btn=document.getElementById('langBtn');if(btn){btn.textContent=en?'🌐 العربية':'🌐 English';btn.title=en?'Switch to Arabic':'التبديل إلى الإنجليزية'};const inp=document.getElementById('inp');if(inp)inp.placeholder=en?'Write a message...':'اكتب رسالة...';
  rynApplyDom();
-const mem=document.getElementById('memBtn');if(mem&&mem.childNodes.length){const first=mem.childNodes[0];if(first.nodeType===Node.TEXT_NODE)first.nodeValue=en?'🎛️ Customize ':'🎛️ تخصيص '}
+const memBtnEl=document.getElementById('memBtn');if(memBtnEl&&memBtnEl.childNodes.length){const first=memBtnEl.childNodes[0];if(first.nodeType===Node.TEXT_NODE)first.nodeValue=en?'🎛️ Customize ':'🎛️ تخصيص '}
 }
 if(document.getElementById('langBtn'))document.getElementById('langBtn').onclick=()=>{rynUiLang=rynUiLang==='ar'?'en':'ar';try{localStorage.setItem('ryn_ui_lang',rynUiLang);localStorage.setItem('ryn_ultra_lang',rynUiLang)}catch(e){}applyRynUiLanguage();toast(rynUiLang==='en'?'English interface enabled':'تم تفعيل الواجهة العربية')};
 applyRynUiLanguage();
@@ -6289,6 +6352,11 @@ def register(app, b):
         rc = get_ryn_code(b)
         if "gemini_api_key" in d:
             rc.update_settings(gemini_api_key=str(d.get("gemini_api_key") or ""))
+        if "models_dir" in d:
+            try:
+                rc.update_settings(models_dir=str(d.get("models_dir") or ""))
+            except ValueError as e:
+                return jsonify(error=str(e)), 400
         add = d.get("add_model")
         if isinstance(add, dict):
             try:
