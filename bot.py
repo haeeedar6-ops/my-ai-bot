@@ -1173,8 +1173,31 @@ def _redact_bot_secrets(text):
     return text or ""
 
 
+_NET_NAMES = {"ConnectionError", "ConnectTimeout", "ReadTimeout", "Timeout", "ConnectError", "gaierror",
+              "NameResolutionError", "MaxRetryError", "ProxyError", "NewConnectionError", "ReadError", "RemoteProtocolError"}
+_NET_HINTS = ("getaddrinfo", "name or service not known", "temporary failure in name resolution", "network is unreachable",
+              "failed to establish a new connection", "nodename nor servname", "no route to host", "connection refused")
+
+
+def is_network_error(e):
+    """هل الخطأ سببو انقطاع الإنترنت (مو مشكلة بالمفتاح أو بالسيرفر)؟"""
+    chain, seen = [], set()
+    x = e
+    while x is not None and id(x) not in seen and len(chain) < 5:
+        seen.add(id(x))
+        chain.append(x)
+        x = getattr(x, "__cause__", None) or getattr(x, "__context__", None)
+    if any(type(c).__name__ in _NET_NAMES for c in chain):
+        return True
+    msg = " ".join(str(c) for c in chain).lower()
+    return any(h in msg for h in _NET_HINTS)
+
+
 def friendly_error(e):
     code = getattr(e, "code", None)
+    if is_network_error(e):
+        extra = " أو بدّل لـ«مهمة» لتستعمل النماذج المحلية." if os.environ.get("RYN_APP_MODE") == "1" else ""
+        return "📡 ما في اتصال بالإنترنت. هالنموذج بدو إنترنت؛ تأكد من الاتصال وجرّب تاني." + extra
     safe_err = _redact_bot_secrets(str(e)[:350])
     tag = f"\n(الخطأ: {safe_err})" if isinstance(e, ProviderError) else (f"\n(رمز: {code})" if code else f"\n({type(e).__name__})")
     if code == 429:
@@ -1182,7 +1205,8 @@ def friendly_error(e):
     elif code in (500, 502, 503, 504):
         msg = "⏳ السيرفرات تبع الذكاء الاصطناعي مو مستقرة، جرّب تاني."
     elif code in (401, 403):
-        msg = "🔑 في مشكلة بالمفتاح السري بالـ Environment Variables."
+        msg = ("🔑 في مشكلة بالمفتاح. افتح ⚙️ ← 💻 حالة وإعدادات Ryn code ← عدادات وتأكد من المفتاح."
+               if os.environ.get("RYN_APP_MODE") == "1" else "🔑 في مشكلة بالمفتاح السري بالـ Environment Variables.")
     elif code == 404:
         msg = "⚠️ هالموديل مو متاح هلأ (ممكن شالوا المجاني منو). اختار غيرو من القائمة."
     else:
