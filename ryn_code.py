@@ -206,7 +206,20 @@ class RynCode:
             if gemini_api_key is not None:
                 self._settings["gemini_api_key"] = str(gemini_api_key).strip()[:200]
                 self._gclient, self._gclient_key = None, ""
+                self._apply_key_to_bot(self._settings["gemini_api_key"])
             self._write(self.settings_path, self._settings)
+
+    def _apply_key_to_bot(self, key: str) -> None:
+        """بالتطبيق (RYN_APP_MODE) المفتاح بيجي من العدادات، فبنركّبو على عميل Gemini الرئيسي كمان بدون إعادة تشغيل."""
+        if os.environ.get("RYN_APP_MODE") != "1" or not key:
+            return
+        try:
+            from google import genai
+            os.environ["GEMINI_API_KEY"] = key
+            self.b.GEMINI_API_KEY = key
+            self.b.client = genai.Client(api_key=key)
+        except Exception:
+            log.warning("ryn_code: ما قدرت أركّب مفتاح Gemini على العميل الرئيسي")
 
     def _gemini_key(self) -> str:
         k = str(self._settings.get("gemini_api_key") or "").strip()
@@ -465,6 +478,8 @@ class RynCode:
                     note += " (تحوّل تلقائي)"
                 if tried:
                     note += " (بعد ما تخطّيت: " + "، ".join(tried[:3]) + ")"
+                if web and c[3] == "local" and any("Gemini" in t for t in tried):
+                    note += " — جاوبت بدون بحث لأنو ما في إنترنت"
                 return ans, note
             self._mark_failure(c, RuntimeError("رد فاضي"))
             tried.append(c[1] + " (رد فاضي)")

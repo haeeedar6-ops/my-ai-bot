@@ -1,0 +1,92 @@
+"""ryn_keys.py — مفاتيح الخدمات الإضافية لتطبيقي ويندوز وأندرويد.
+
+بالموقع (Render) المفاتيح بتجي من Environment Variables. بالتطبيق ما في Render، فبنحفظها
+بملف ryn_keys.json جوا مجلد بيانات التطبيق (على جهازك بس)، وبنركّبها بالبيئة وقت التشغيل.
+"""
+import json
+import os
+from typing import Dict, List
+
+# (اسم المتغير، الاسم المعروض). مفتاح Gemini الرئيسي له خانتو الخاصة بالعدادات.
+KEY_FIELDS = (
+    ("GROQ_API_KEY", "Groq"),
+    ("OPENROUTER_API_KEY", "OpenRouter"),
+    ("CODESTRAL_API_KEY", "Codestral"),
+    ("HF_TOKEN", "Hugging Face"),
+    ("TOGETHER_API_KEY", "Together AI"),
+    ("REPLICATE_API_TOKEN", "Replicate"),
+    ("CLOUDFLARE_API_TOKEN", "Cloudflare API token"),
+    ("CLOUDFLARE_ACCOUNT_ID", "Cloudflare Account ID"),
+    ("AZURE_SPEECH_KEY", "Azure Speech"),
+    ("OPENAI_API_KEY", "OpenAI"),
+    ("OLLAMA_API_KEY", "Ollama"),
+)
+_ALLOWED = {k for k, _ in KEY_FIELDS}
+
+
+def _path() -> str:
+    base = os.environ.get("RYN_DATA_DIR") or os.path.join(os.path.expanduser("~"), ".ryn-code")
+    return os.path.join(base, "ryn_keys.json")
+
+
+def _read() -> Dict[str, str]:
+    try:
+        with open(_path(), "r", encoding="utf-8") as f:
+            d = json.load(f)
+        return {k: str(v) for k, v in d.items() if k in _ALLOWED and str(v).strip()}
+    except Exception:
+        return {}
+
+
+def _write(d: Dict[str, str]) -> None:
+    p = _path()
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, p)
+
+
+def clean(value: str) -> str:
+    v = str(value or "").replace("\r", "").replace("\n", "").strip().strip('"').strip("'").strip()
+    return v[:400]
+
+
+def apply() -> int:
+    """بيركّب المفاتيح المحفوظة بالبيئة (بيستدعيه التشغيل قبل ما نستورد bot.py)."""
+    saved = _read()
+    for k, v in saved.items():
+        os.environ[k] = v
+    return len(saved)
+
+
+def set_key(name: str, value: str) -> bool:
+    """بيحفظ (أو بيمسح إذا القيمة فاضية) مفتاح من القائمة المسموحة، وبيركّبو فوراً."""
+    if name not in _ALLOWED:
+        return False
+    saved = _read()
+    v = clean(value)
+    if v:
+        saved[name] = v
+        os.environ[name] = v
+    else:
+        saved.pop(name, None)
+        os.environ.pop(name, None)
+    _write(saved)
+    return True
+
+
+def status() -> List[Dict[str, object]]:
+    """حالة كل مفتاح للعرض بدون القيمة الكاملة أبداً."""
+    saved = _read()
+    out = []
+    for k, label in KEY_FIELDS:
+        v = saved.get(k) or os.environ.get(k, "").strip()
+        masked = ("…" + v[-4:]) if len(v) > 8 else ("•" * len(v))
+        out.append({"env": k, "label": label, "set": bool(v), "masked": masked if v else "",
+                    "source": "app" if k in saved else ("env" if v else "")})
+    return out

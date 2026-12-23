@@ -36,6 +36,7 @@ except Exception as _e:  # اختياري: الموقع بيشتغل بدونه�
     print(f'filegen.py غير متاح: {_e}')
 
 from ryn_engineer import run as engineer_run  # محرّك الهندسة (بروتوكولات + فحص آلي + إصلاح ذاتي) لوضع Ryn code
+import ryn_keys
 import ryn_local
 from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: نماذج محلية على جهازك + Gemini للبحث
 
@@ -1098,6 +1099,15 @@ footer.typing .cmp .vcbtn{display:none}
 #app #mname{direction:inherit;margin:0;margin-inline-end:auto;text-align:start}
 #app .acts button,#app .acts .ab{background:transparent!important;border:0!important;box-shadow:none!important;color:#9aa0a6;font-size:13px;padding:4px 8px;border-radius:999px}
 #app .acts button:hover{background:#1e1f20!important;color:#e3e3e3}
+#netBar{flex:none;position:relative;z-index:5;margin:2px 14px 6px;padding:9px 14px;border-radius:16px;background:#2a2110;
+  color:#f5c26b;font-size:13.5px;line-height:1.6;text-align:center}
+#netBar[hidden]{display:none}
+.rc-keys{display:flex;flex-direction:column;gap:10px}
+.rc-key{display:flex;flex-direction:column;gap:6px;padding:10px 12px;background:rgba(255,255,255,.04);border-radius:14px}
+.rc-key .kh{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px}
+.rc-key .kh small{color:#9aa0a6;font-size:12px}
+.rc-key .kr{display:flex;gap:6px}
+.rc-key input{flex:1;min-width:0}
 </style>
 </head>
 <body>
@@ -1157,6 +1167,7 @@ footer.typing .cmp .vcbtn{display:none}
     <button id="mname" type="button" aria-haspopup="listbox" aria-expanded="false" title="تبديل الموديل">Gemini</button>
     <button class="mini" id="newTop" type="button" aria-label="محادثة جديدة" title="محادثة جديدة"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
   </header>
+  <div id="netBar" role="status" hidden></div>
   <section class="hero" id="hero">
     <div class="botwrap" id="botBox"></div>
     <div id="say"></div>
@@ -2791,6 +2802,7 @@ async function resumeBackgroundJob(){
 async function send(){
   const text=inp.value.trim();
   if(!text||busy)return;
+  if(!navigator.onLine&&current!==CODE_ID){syncNet();toast('📡 ما في إنترنت — هالنموذج بدو إنترنت');say('ما في إنترنت 📡');return}   /* بنخلّي النص بالخانة */
   inp.value='';grow();
   const isImg=current==='img:flux';
   const hist=M().filter(m=>m.role!=='sys').slice(-14).map(m=>({role:m.role,text:m.text}));
@@ -3038,6 +3050,15 @@ async function setCodeLevel(k){
   }catch(e){}
 }
 let lastChatModel='gemini';try{lastChatModel=localStorage.getItem('ryn_last_chat_model')||'gemini'}catch(e){}
+/* حالة الاتصال: بانر لما ما في إنترنت، لأنو النماذج السحابية بدها إنترنت (والمحلية لأ) */
+window.RYN_APP=false;
+function syncNet(){
+  const bar=$('#netBar');if(!bar)return;
+  const off=!navigator.onLine;bar.hidden=!off;
+  if(off)bar.textContent=current===CODE_ID?'📡 ما في إنترنت — Ryn code بيشتغل بالنماذج المحلية بس (بدون بحث على الإنترنت).':(window.RYN_APP?'📡 ما في إنترنت — هالنموذج بدو إنترنت. بدّل لـ«مهمة» لتستعمل النماذج المحلية.':'📡 ما في إنترنت — هالنموذج بدو إنترنت.');
+}
+window.addEventListener('online',()=>{syncNet();toast('رجع الإنترنت ✅')});
+window.addEventListener('offline',syncNet);
 function syncModeUi(){
   const task=current===CODE_ID;
   if(!task){lastChatModel=current;try{localStorage.setItem('ryn_last_chat_model',current)}catch(e){}}
@@ -3046,6 +3067,7 @@ function syncModeUi(){
   $('#modeChat').classList.toggle('on',!task);$('#modeChat').setAttribute('aria-selected',task?'false':'true');
   $('#modeTask').classList.toggle('on',task);$('#modeTask').setAttribute('aria-selected',task?'true':'false');
   if(task&&!codeLoaded)loadCodeLevels();
+  syncNet();
 }
 $('#modeChat').onclick=()=>{if(current===CODE_ID)setModel(models.some(o=>o.id===lastChatModel)?lastChatModel:'gemini')};
 $('#modeTask').onclick=()=>{if(current!==CODE_ID&&models.some(o=>o.id===CODE_ID))setModel(CODE_ID)};
@@ -3238,7 +3260,10 @@ async function rcSettings(){
   if(!d){box.innerHTML='<small class="rc-empty">تعذّر جلب العدادات</small>';return}
   const s=d.settings||{};
   let h='<div class="rc-set"><label>🔑 مفتاح Gemini (للبحث)</label><input id="rcKey" type="password" autocomplete="off" placeholder="'+(s.gemini_key_set?(rynFull('محفوظ')+' '+esc(s.gemini_key_masked||'')+' — '+rynFull('اكتب مفتاح جديد لتغييره')):rynFull('الصق المفتاح هون'))+'"><button class="rc-btn" data-rc="savekey" type="button">حفظ المفتاح</button>'+
-    (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات السيرفر.</small>':'')+'</div>';
+    (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات النظام (Environment).</small>':'')+'</div>';
+  if(d.keys_editable){
+    h+='<div class="rc-set"><label>🔑 مفاتيح أخرى (اختياري)</label><small>كل مفتاح بيفعّل خدمة. بينحفظ على جهازك بس.</small><div class="rc-keys">'+(d.keys||[]).map(k=>'<div class="rc-key"><div class="kh"><b>'+esc(k.label)+'</b><small>'+(k.set?('محفوظ '+esc(k.masked)):'ما في مفتاح')+'</small></div><div class="kr"><input id="rck_'+esc(k.env)+'" type="password" autocomplete="off" placeholder="'+rynFull('الصق المفتاح هون')+'"><button class="rc-btn sm" data-rc="setk" data-env="'+esc(k.env)+'" type="button">حفظ</button>'+(k.set?'<button class="rc-btn sm" data-rc="clrk" data-env="'+esc(k.env)+'" type="button">مسح</button>':'')+'</div></div>').join('')+'</div></div>';
+  }
   h+='<div class="rc-set"><label>💾 النماذج المحلية</label>'+((d.local||[]).map(m=>'<div class="rc-item"><div class="rc-row"><b>'+esc(m.label)+'</b><small>'+esc(m.file)+'</small><span class="rc-st '+(m.found?'ok':'bad')+'">'+(m.found?'موجود':'الملف ناقص')+'</span></div>'+(m.auto?'<small>مكتشف تلقائياً من المجلد</small>':'<button class="rc-btn sm" data-rc="rm" data-id="'+esc(m.id)+'" type="button">حذف من القائمة</button>')+'</div>').join('')||'<small class="rc-empty">ما في نماذج مسجّلة</small>')+'</div>';
   h+='<div class="rc-set"><label>➕ ضيف نموذج محلي</label><input id="rcNName" placeholder="الاسم (مثال: Qwen 7B)"><input id="rcNFile" placeholder="اسم ملف GGUF بمجلد النماذج"><select id="rcNRole"><option value="code">كود</option><option value="chat">محادثة</option></select><input id="rcNCtx" type="number" value="4096" placeholder="ctx"><button class="rc-btn" data-rc="addm" type="button">إضافة</button></div>';
   h+='<div class="rc-set"><label>📁 مجلد النماذج على جهازك</label><input id="rcDir" value="'+esc(s.models_dir||'')+'"><button class="rc-btn" data-rc="savedir" type="button">حفظ المجلد</button><small>انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم.</small></div><div class="rc-foot">llama-server: '+esc(s.llama_server||'مو موجود ❌')+'</div><div class="rc-foot"><button class="rc-btn" data-rc="back" type="button">⬅️ رجوع</button></div>';
@@ -3256,6 +3281,11 @@ document.addEventListener('click',async e=>{
     if(a==='savedir'){const v=($('#rcDir').value||'').trim();if(!v)return;
       try{const r=await api('/api/ryn-code/settings',{method:'POST',body:JSON.stringify({models_dir:v})});const j=await r.json().catch(()=>({}));if(!r.ok){alert(j.error||'تعذّر حفظ المجلد');return}}catch(e){return}
       rcSettings();rcLoad();return}
+    if(a==='setk'||a==='clrk'){
+      const env=btn.dataset.env,inpk=$('#rck_'+env);const val=a==='clrk'?'':((inpk&&inpk.value)||'').trim();
+      if(a==='setk'&&!val)return;
+      if(await rcPost({set_key:{name:env,value:val}})){rcSettings();toast(a==='clrk'?'انمسح المفتاح':'انحفظ المفتاح ✅')}
+      return}
     if(a==='rm'){if(await rcPost({remove_model:btn.dataset.id})){rcSettings();rcLoad()}return}
     if(a==='addm'){
       const name=($('#rcNName').value||'').trim(),file=($('#rcNFile').value||'').trim();if(!name||!file)return;
@@ -3456,8 +3486,9 @@ Object.assign(rynUiText,{
 });
 Object.assign(rynUiText,{"Ryn code: الشغّال وحد الاستخدام": ["Ryn code: active model and usage limit", "Ryn code: الشغّال وحد الاستخدام"], "حالة نماذج Ryn code": ["Ryn code model status", "حالة نماذج Ryn code"], "تخصيص: ذاكرة ومهارات Ryn code": ["Customize: memory and Ryn code skills", "تخصيص: ذاكرة ومهارات Ryn code"], "غير مفعّل": ["Not enabled", "غير مفعّل"], "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة": ["Local models on your device + Gemini for search · switches automatically when needed", "نماذج محلية على جهازك + Gemini للبحث · بيتبدّل تلقائياً عند الحاجة"], ": نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار.": [": local models on your device (once you add their files) and Gemini for web search and hard cases; switching is automatic when needed, and a floating button shows the active one and lets you choose.", ": نماذج محلية على جهازك (لما تحط ملفاتها) وGemini للبحث والحالات الصعبة؛ التبديل تلقائي حسب الحاجة، وزر عائم بيعرض الشغّال وبيخليك تختار."], "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub": ["Smart auto · full chat with images, files and GitHub", "تلقائي ذكي · دردشة شاملة وصور وملفات وGitHub"], "بمفتاح Gemini على Render · أقوى نموذج في الجيل الرابع للبرمجة والاستنتاج (1M)": ["Uses the Gemini key on Render · strongest 4th-generation model for coding and reasoning (1M)", "بمفتاح Gemini على Render · أقوى نموذج في الجيل الرابع للبرمجة والاستنتاج (1M)"], "بمفتاح Gemini على Render · الجيل الرابع للاستنتاج وسياق 1M": ["Uses the Gemini key on Render · 4th generation for reasoning with a 1M context", "بمفتاح Gemini على Render · الجيل الرابع للاستنتاج وسياق 1M"], "بمفتاح Gemini على Render · الجيل الرابع سريع وقوي للهندسة والعلوم (1M)": ["Uses the Gemini key on Render · fast and strong 4th generation for engineering and science (1M)", "بمفتاح Gemini على Render · الجيل الرابع سريع وقوي للهندسة والعلوم (1M)"], "بمفتاح Gemini على Render · الجيل الرابع السريع للشغل اليومي والبرمجة (1M)": ["Uses the Gemini key on Render · fast 4th generation for everyday work and coding (1M)", "بمفتاح Gemini على Render · الجيل الرابع السريع للشغل اليومي والبرمجة (1M)"], "بمفتاح Gemini على Render · الأحدث للهندسة البرمجية والمشاريع": ["Uses the Gemini key on Render · the latest for software engineering and projects", "بمفتاح Gemini على Render · الأحدث للهندسة البرمجية والمشاريع"], "🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط": ["🟢 Memory is on and stored on your device only", "🟢 الذاكرة شغّالة ومحفوظة على جهازك فقط"], "التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: ": ["Storage: your device only (never saved on the server) · Size: ", "التخزين: جهازك فقط (ما بتنحفظ على السيرفر) · الحجم: "], "🗂️ ذاكرة هالمحادثة فقط": ["🗂️ This chat’s memory only", "🗂️ ذاكرة هالمحادثة فقط"], "هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية.": ["These facts are saved with this chat only, deleted with it, and never appear in other chats.", "هالمعلومات بتنحفظ مع هالمحادثة بس، وبتنحذف معها، وما بتظهر بالمحادثات التانية."], "ما في ذكريات بهالمحادثة بعد.": ["No memories in this chat yet.", "ما في ذكريات بهالمحادثة بعد."], "«تذكّر...» بالشات بتنحفظ:": ["When you say “remember…” in chat, save it:", "«تذكّر...» بالشات بتنحفظ:"], "بهالمحادثة فقط": ["In this chat only", "بهالمحادثة فقط"], "بكل المحادثات": ["In all chats", "بكل المحادثات"], "📌 ذكريات عامة (بكل المحادثات)": ["📌 General memories (in all chats)", "📌 ذكريات عامة (بكل المحادثات)"], "معلومة بتخص هالمحادثة بس...": ["A fact about this chat only...", "معلومة بتخص هالمحادثة بس..."], "انقلها للذاكرة العامة": ["Move to general memory", "انقلها للذاكرة العامة"], "حذف من هالمحادثة": ["Delete from this chat", "حذف من هالمحادثة"], "انضافت لذاكرة هالمحادثة 🗂️": ["Added to this chat’s memory 🗂️", "انضافت لذاكرة هالمحادثة 🗂️"], "🗂️ حفظتها بذاكرة هالمحادثة": ["🗂️ Saved to this chat’s memory", "🗂️ حفظتها بذاكرة هالمحادثة"], "🧠 حفظتها بالذاكرة العامة": ["🧠 Saved to general memory", "🧠 حفظتها بالذاكرة العامة"], "عندي هالمعلومة من قبل 🧠": ["I already have this fact 🧠", "عندي هالمعلومة من قبل 🧠"], "انتقلت للذاكرة العامة 🧠": ["Moved to general memory 🧠", "انتقلت للذاكرة العامة 🧠"], "🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة": ["🗂️ New fact saved to this chat’s memory", "🗂️ انحفظت معلومة جديدة بذاكرة هالمحادثة"], "بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف.": ["Works only when you choose Ryn code. Enable a ready-made skill, or add your own by typing it or uploading a file.", "بتشتغل بس لما تختار Ryn code. فعّل مهارة جاهزة، أو ضيف مهارتك بكتابتها أو برفع ملف."], "نشطة (": ["Active (", "نشطة ("], "مقترحة (": ["Suggested (", "مقترحة ("], "ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك.": ["No active skills. Enable one of the suggestions or add your own.", "ما في مهارات نشطة. فعّل وحدة من المقترحة أو ضيف مهارتك."], "مراجعة الكود": ["Code review", "مراجعة الكود"], "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب": ["Checks bugs, edge cases and security before answering", "يفحص الأخطاء والحالات الحدّية والأمان قبل ما يجاوب"], "كتابة اختبارات": ["Write tests", "كتابة اختبارات"], "يكتب اختبارات للكود اللي بيطلّعو": ["Writes tests for the code it produces", "يكتب اختبارات للكود اللي بيطلّعو"], "شرح مبسّط": ["Simple explanation", "شرح مبسّط"], "شرح قصير بعد الكود بالعربي البسيط": ["A short explanation after the code in plain Arabic", "شرح قصير بعد الكود بالعربي البسيط"], "أمان أولاً": ["Security first", "أمان أولاً"], "يتجنب الثغرات ويتحقق من المدخلات": ["Avoids vulnerabilities and validates inputs", "يتجنب الثغرات ويتحقق من المدخلات"], "تحسين الأداء": ["Performance tuning", "تحسين الأداء"], "يهتم بالسرعة والتعقيد ويذكر المقايضات": ["Cares about speed and complexity and mentions trade-offs", "يهتم بالسرعة والتعقيد ويذكر المقايضات"], "كود كامل": ["Complete code", "كود كامل"], "ملفات كاملة جاهزة للتشغيل بدون اختصار": ["Complete, ready-to-run files with no shortcuts", "ملفات كاملة جاهزة للتشغيل بدون اختصار"], "خطة أولاً": ["Plan first", "خطة أولاً"], "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ": ["For big tasks it gives a short plan before executing", "للمهام الكبيرة بيعطي خطة قصيرة قبل التنفيذ"], "تعديل بأقل تغيير": ["Minimal changes", "تعديل بأقل تغيير"], "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي": ["When fixing, it changes only what is needed and does not rewrite the rest", "بالتصحيح بيغيّر المطلوب بس ولا يعيد كتابة الباقي"], "إضافة مهارة": ["Add skill", "إضافة مهارة"], "تفعيل": ["Enable", "تفعيل"], "🎨 RYN Visual Brain (توليد وتعديل صور)": ["🎨 RYN Visual Brain (image generation and editing)", "🎨 RYN Visual Brain (توليد وتعديل صور)"]});
 Object.assign(rynUiText,{"تفكير منخفض": ["Low thinking", "تفكير منخفض"], "تفكير متوسط": ["Medium thinking", "تفكير متوسط"], "تفكير قوي": ["Strong thinking", "تفكير قوي"], "منخفض": ["Low", "منخفض"], "متوسط": ["Medium", "متوسط"], "قوي": ["Strong", "قوي"], "محادثات Ryn code": ["Ryn code chats", "محادثات Ryn code"], "تمام! صار التفكير ": ["Done! Thinking is now ", "تمام! صار التفكير "], "💻 حالة وإعدادات Ryn code": ["💻 Ryn code status and settings", "💻 حالة وإعدادات Ryn code"], "💻 Ryn code · الحالة والإعدادات": ["💻 Ryn code · Status and settings", "💻 Ryn code · الحالة والإعدادات"], "🧠 مستوى التفكير الحالي:": ["🧠 Current thinking level:", "🧠 مستوى التفكير الحالي:"], "Gemini بيتدخّل لحاله للبحث على الإنترنت أو إذا فشل النموذج المحلي.": ["Gemini steps in by itself for web search or when the local model fails.", "Gemini بيتدخّل لحاله للبحث على الإنترنت أو إذا فشل النموذج المحلي."], "Ryn code · تفكير ": ["Ryn code · ", "Ryn code · تفكير "]});
-Object.assign(rynUiText,{"⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini.": ["⛔ No model is working right now. Check the model files or the Gemini key.", "⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini."], "محلي · كود": ["Local · code", "محلي · كود"], "محلي · محادثة": ["Local · chat", "محلي · محادثة"], "محلي": ["Local", "محلي"], "شغّال": ["Working", "شغّال"], "خلص الحد": ["Limit reached", "خلص الحد"], "مضغوط مؤقتاً": ["Temporarily busy", "مضغوط مؤقتاً"], "المفتاح مرفوض": ["Key rejected", "المفتاح مرفوض"], "غير متاح حالياً": ["Currently unavailable", "غير متاح حالياً"], "تعطّل مؤقتاً": ["Temporarily down", "تعطّل مؤقتاً"], "ملف النموذج مو موجود": ["Model file not found", "ملف النموذج مو موجود"], "llama-server مو موجود": ["llama-server not found", "llama-server مو موجود"], "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google.": ["Local models have no limits. The Gemini counter is an estimate; the real limit is set by Google.", "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google."], "محلي · بلا حدود": ["Local · unlimited", "محلي · بلا حدود"], "كله بالرام": ["all in RAM", "كله بالرام"], "محمّل": ["loaded", "محمّل"], "توكن/ث": ["tokens/s", "توكن/ث"], "تحميل": ["load", "تحميل"], "⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)": ["⚠️ bigger than RAM: read from disk (slow)", "⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)"], "طلب اليوم": ["requests today", "طلب اليوم"], "بيرجع بعد": ["returns in", "بيرجع بعد"], "ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك:": ["No models yet. Move your GGUF files to this folder on your device:", "ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك:"], "أو ضيف مفتاح Gemini من ⚙️ عدادات.": ["or add a Gemini key from ⚙️ Settings.", "أو ضيف مفتاح Gemini من ⚙️ عدادات."], "⚙️ عدادات": ["⚙️ Settings", "⚙️ عدادات"], "🔑 مفتاح Gemini (للبحث)": ["🔑 Gemini key (for web search)", "🔑 مفتاح Gemini (للبحث)"], "حفظ المفتاح": ["Save key", "حفظ المفتاح"], "اكتب مفتاح جديد لتغييره": ["type a new key to change it", "اكتب مفتاح جديد لتغييره"], "الصق المفتاح هون": ["Paste the key here", "الصق المفتاح هون"], "المفتاح الحالي جاي من إعدادات السيرفر.": ["The current key comes from the server settings.", "المفتاح الحالي جاي من إعدادات السيرفر."], "💾 النماذج المحلية": ["💾 Local models", "💾 النماذج المحلية"], "موجود": ["Found", "موجود"], "الملف ناقص": ["File missing", "الملف ناقص"], "حذف من القائمة": ["Remove from list", "حذف من القائمة"], "مكتشف تلقائياً من المجلد": ["Auto-detected from the folder", "مكتشف تلقائياً من المجلد"], "➕ ضيف نموذج محلي": ["➕ Add a local model", "➕ ضيف نموذج محلي"], "الاسم (مثال: Qwen 7B)": ["Name (e.g. Qwen 7B)", "الاسم (مثال: Qwen 7B)"], "اسم ملف GGUF بمجلد النماذج": ["GGUF file name in the models folder", "اسم ملف GGUF بمجلد النماذج"], "كود": ["Code", "كود"], "إضافة": ["Add", "إضافة"], "📁 مجلد النماذج على جهازك": ["📁 Models folder on your device", "📁 مجلد النماذج على جهازك"], "حفظ المجلد": ["Save folder", "حفظ المجلد"], "انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم.": ["Move .gguf files and llama-server into this folder and they are detected automatically.", "انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم."], "⬅️ رجوع": ["⬅️ Back", "⬅️ رجوع"], "مو موجود ❌": ["not found ❌", "مو موجود ❌"], "⚡ جاري التحميل...": ["⚡ Loading...", "⚡ جاري التحميل..."], "⚡ جاري جلب الحالة...": ["⚡ Fetching status...", "⚡ جاري جلب الحالة..."], "تعذّر جلب العدادات": ["Could not load the settings", "تعذّر جلب العدادات"], "ما في نماذج مسجّلة": ["No registered models", "ما في نماذج مسجّلة"]});
+Object.assign(rynUiText,{"⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini.": ["⛔ No model is working right now. Check the model files or the Gemini key.", "⛔ ما في نموذج شغّال هلق. تأكد من ملفات النماذج أو مفتاح Gemini."], "محلي · كود": ["Local · code", "محلي · كود"], "محلي · محادثة": ["Local · chat", "محلي · محادثة"], "محلي": ["Local", "محلي"], "شغّال": ["Working", "شغّال"], "خلص الحد": ["Limit reached", "خلص الحد"], "مضغوط مؤقتاً": ["Temporarily busy", "مضغوط مؤقتاً"], "المفتاح مرفوض": ["Key rejected", "المفتاح مرفوض"], "غير متاح حالياً": ["Currently unavailable", "غير متاح حالياً"], "تعطّل مؤقتاً": ["Temporarily down", "تعطّل مؤقتاً"], "ملف النموذج مو موجود": ["Model file not found", "ملف النموذج مو موجود"], "llama-server مو موجود": ["llama-server not found", "llama-server مو موجود"], "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google.": ["Local models have no limits. The Gemini counter is an estimate; the real limit is set by Google.", "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google."], "محلي · بلا حدود": ["Local · unlimited", "محلي · بلا حدود"], "كله بالرام": ["all in RAM", "كله بالرام"], "محمّل": ["loaded", "محمّل"], "توكن/ث": ["tokens/s", "توكن/ث"], "تحميل": ["load", "تحميل"], "⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)": ["⚠️ bigger than RAM: read from disk (slow)", "⚠️ أكبر من الرام: بيتقرا من القرص (بطيء)"], "طلب اليوم": ["requests today", "طلب اليوم"], "بيرجع بعد": ["returns in", "بيرجع بعد"], "ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك:": ["No models yet. Move your GGUF files to this folder on your device:", "ما في نماذج بعد. انقل ملفات GGUF لهالمجلد على جهازك:"], "أو ضيف مفتاح Gemini من ⚙️ عدادات.": ["or add a Gemini key from ⚙️ Settings.", "أو ضيف مفتاح Gemini من ⚙️ عدادات."], "⚙️ عدادات": ["⚙️ Settings", "⚙️ عدادات"], "🔑 مفتاح Gemini (للبحث)": ["🔑 Gemini key (for web search)", "🔑 مفتاح Gemini (للبحث)"], "حفظ المفتاح": ["Save key", "حفظ المفتاح"], "اكتب مفتاح جديد لتغييره": ["type a new key to change it", "اكتب مفتاح جديد لتغييره"], "الصق المفتاح هون": ["Paste the key here", "الصق المفتاح هون"], "المفتاح الحالي جاي من إعدادات النظام (Environment).": ["The current key comes from the server settings.", "المفتاح الحالي جاي من إعدادات النظام (Environment)."], "💾 النماذج المحلية": ["💾 Local models", "💾 النماذج المحلية"], "موجود": ["Found", "موجود"], "الملف ناقص": ["File missing", "الملف ناقص"], "حذف من القائمة": ["Remove from list", "حذف من القائمة"], "مكتشف تلقائياً من المجلد": ["Auto-detected from the folder", "مكتشف تلقائياً من المجلد"], "➕ ضيف نموذج محلي": ["➕ Add a local model", "➕ ضيف نموذج محلي"], "الاسم (مثال: Qwen 7B)": ["Name (e.g. Qwen 7B)", "الاسم (مثال: Qwen 7B)"], "اسم ملف GGUF بمجلد النماذج": ["GGUF file name in the models folder", "اسم ملف GGUF بمجلد النماذج"], "كود": ["Code", "كود"], "إضافة": ["Add", "إضافة"], "📁 مجلد النماذج على جهازك": ["📁 Models folder on your device", "📁 مجلد النماذج على جهازك"], "حفظ المجلد": ["Save folder", "حفظ المجلد"], "انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم.": ["Move .gguf files and llama-server into this folder and they are detected automatically.", "انقل ملفات .gguf وllama-server لهالمجلد وبينكتشفوا لحالهم."], "⬅️ رجوع": ["⬅️ Back", "⬅️ رجوع"], "مو موجود ❌": ["not found ❌", "مو موجود ❌"], "⚡ جاري التحميل...": ["⚡ Loading...", "⚡ جاري التحميل..."], "⚡ جاري جلب الحالة...": ["⚡ Fetching status...", "⚡ جاري جلب الحالة..."], "تعذّر جلب العدادات": ["Could not load the settings", "تعذّر جلب العدادات"], "ما في نماذج مسجّلة": ["No registered models", "ما في نماذج مسجّلة"]});
 Object.assign(rynUiText,{'محفوظ':['Saved','محفوظ']});
+Object.assign(rynUiText,{"📡 ما في إنترنت — Ryn code بيشتغل بالنماذج المحلية بس (بدون بحث على الإنترنت).": ["📡 No internet — Ryn code runs on the local models only (no web search).", "📡 ما في إنترنت — Ryn code بيشتغل بالنماذج المحلية بس (بدون بحث على الإنترنت)."], "📡 ما في إنترنت — هالنموذج بدو إنترنت. بدّل لـ«مهمة» لتستعمل النماذج المحلية.": ["📡 No internet — this model needs internet. Switch to “Task” to use the local models.", "📡 ما في إنترنت — هالنموذج بدو إنترنت. بدّل لـ«مهمة» لتستعمل النماذج المحلية."], "📡 ما في إنترنت — هالنموذج بدو إنترنت.": ["📡 No internet — this model needs internet.", "📡 ما في إنترنت — هالنموذج بدو إنترنت."], "📡 ما في إنترنت — هالنموذج بدو إنترنت": ["📡 No internet — this model needs internet", "📡 ما في إنترنت — هالنموذج بدو إنترنت"], "ما في إنترنت 📡": ["No internet 📡", "ما في إنترنت 📡"], "رجع الإنترنت ✅": ["Internet is back ✅", "رجع الإنترنت ✅"], "🔑 مفاتيح أخرى (اختياري)": ["🔑 Other keys (optional)", "🔑 مفاتيح أخرى (اختياري)"], "كل مفتاح بيفعّل خدمة. بينحفظ على جهازك بس.": ["Each key enables a service. It is saved on your device only.", "كل مفتاح بيفعّل خدمة. بينحفظ على جهازك بس."], "محفوظ ": ["Saved ", "محفوظ "], "ما في مفتاح": ["No key", "ما في مفتاح"], "حفظ": ["Save", "حفظ"], "مسح": ["Clear", "مسح"], "انمسح المفتاح": ["Key cleared", "انمسح المفتاح"], "انحفظ المفتاح ✅": ["Key saved ✅", "انحفظ المفتاح ✅"]});
 const rynUiPrefixKeys=Object.keys(rynUiText).filter(k=>/[\s:(]$/.test(k)).sort((a,b)=>b.length-a.length);
 const rynFragMap={};Object.keys(rynUiText).forEach(k=>{rynFragMap[k.trim()]=String(rynUiText[k][0]).trim()});
 const rynFragKeys=Object.keys(rynFragMap).filter(k=>k.length>=2).sort((a,b)=>b.length-a.length);
@@ -3544,7 +3575,7 @@ $('#pw').addEventListener('keydown',e=>{if(e.key==='Enter')login()});
 
 (async()=>{
   loadMem();loadStore();render();drawDrawer();
-  try{const d=await (await fetch('/api/me',{credentials:'same-origin'})).json();
+  try{const d=await (await fetch('/api/me',{credentials:'same-origin'})).json();if(d.app&&$('#mOut'))$('#mOut').hidden=true;window.RYN_APP=!!d.app;try{syncNet()}catch(_n){}
     if(d.ok){loadModels();say('أهلاً فيك! 👋 كيف بقدر ساعدك؟');resumeBackgroundJob()}else{showLogin()}}catch(e){showLogin()}
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 })();
@@ -5512,7 +5543,11 @@ def register(app, b):
                 return remote
         return remote
 
+    APP_MODE = os.environ.get("RYN_APP_MODE", "") == "1"   # تطبيق ويندوز/أندرويد: سيرفر محلي بدون تسجيل دخول
+
     def authed():
+        if APP_MODE and request.remote_addr in ("127.0.0.1", "::1"):
+            return True   # بس من نفس الجهاز؛ الموقع العادي (Render) ما بيتأثر
         return bool(session.get("ok"))
 
     def uid():
@@ -5574,7 +5609,7 @@ def register(app, b):
     # ---------- دخول ----------
     @app.get("/api/me")
     def api_me():
-        return jsonify(ok=authed(), configured=bool(users), user=(uid() if authed() else ""))
+        return jsonify(ok=authed(), configured=bool(users) or APP_MODE, user=(uid() if authed() else ""), app=APP_MODE)
 
     @app.post("/api/login")
     def api_login():
@@ -6480,7 +6515,7 @@ def register(app, b):
         if bad:
             return bad
         rc = get_ryn_code(b)
-        return jsonify(settings=rc.get_settings(), local=[
+        return jsonify(keys_editable=APP_MODE, keys=(ryn_keys.status() if APP_MODE else []), settings=rc.get_settings(), local=[
             {k: m[k] for k in ("id", "label", "file", "role", "ctx", "tier")} | {"found": bool(m["path"]), "auto": bool(m.get("auto"))}
             for m in ryn_local.local_models()])
 
@@ -6493,6 +6528,12 @@ def register(app, b):
         rc = get_ryn_code(b)
         if "gemini_api_key" in d:
             rc.update_settings(gemini_api_key=str(d.get("gemini_api_key") or ""))
+        sk = d.get("set_key")
+        if isinstance(sk, dict):
+            if not APP_MODE:
+                return jsonify(error="المفاتيح بالموقع بتنحط من Environment Variables"), 403
+            if not ryn_keys.set_key(str(sk.get("name", "")), str(sk.get("value", ""))):
+                return jsonify(error="اسم المفتاح غير معروف"), 400
         if "models_dir" in d:
             try:
                 rc.update_settings(models_dir=str(d.get("models_dir") or ""))
