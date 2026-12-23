@@ -1,4 +1,10 @@
-
-models/*.gguf
-llama/*
-!llama/README.txt
+__pycache__/
+*.pyc
+dist/
+build/
+ryn-app-windows/bin/
+ryn-app-android/app/src/main/assets/ryn/
+ryn-app-android/app/src/main/jniLibs/
+ryn-app-android/.gradle/
+ryn-app-android/app/build/
+*.gguf
