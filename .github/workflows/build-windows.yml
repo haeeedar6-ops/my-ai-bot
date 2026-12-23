@@ -1,0 +1,61 @@
+name: Build Windows app
+
+on:
+  workflow_dispatch:          # من الجوال: تبويب Actions ← Build Windows app ← Run workflow
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r ryn-app-windows/requirements-desktop.txt
+
+      - name: Run tests
+        run: python -m unittest tests.test_ryn_code tests.test_ryn_app
+
+      - name: Download llama-server (CPU build)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $rel = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest" -Headers @{Authorization = "Bearer $env:GH_TOKEN"}
+          # الأفضل: نسخة CPU متعددة المعالجات (بتختار حسب الجهاز)، وإلا نسخ أقدم لمعالجات بدون AVX2
+          $asset = $null
+          foreach ($pat in @('win-cpu-x64\.zip$', 'win-avx-x64\.zip$', 'win-noavx-x64\.zip$')) {
+            $asset = $rel.assets | Where-Object { $_.name -match $pat } | Select-Object -First 1
+            if ($asset) { break }
+          }
+          if (-not $asset) { throw "ما لقيت نسخة ويندوز CPU من llama.cpp بالإصدار $($rel.tag_name)" }
+          Write-Host "llama.cpp $($rel.tag_name): $($asset.name)"
+          Invoke-WebRequest $asset.browser_download_url -OutFile llama.zip
+          New-Item -ItemType Directory -Force ryn-app-windows/bin | Out-Null
+          Expand-Archive llama.zip -DestinationPath llama_tmp -Force
+          $exe = Get-ChildItem llama_tmp -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (-not $exe) { throw "llama-server.exe مو موجود بالحزمة" }
+          Copy-Item "$($exe.DirectoryName)\*" ryn-app-windows/bin -Recurse -Force
+          Get-ChildItem ryn-app-windows/bin | Select-Object -First 30 | ForEach-Object { Write-Host $_.Name }
+
+      - name: Build app
+        run: python ryn-app-windows/build_windows.py
+
+      - name: Smoke test (server starts)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/Ryn/Ryn.exe" -ArgumentList "--no-window" -PassThru -Wait -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "Ryn.exe --no-window رجّع $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ryn-windows
+          path: dist/Ryn-windows.zip
