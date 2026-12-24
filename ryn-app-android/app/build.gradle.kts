@@ -16,21 +16,6 @@ android {
         versionName = "1.0"
 
         ndk { abiFilters += listOf("arm64-v8a") }      // أغلب الجوالات الحديثة (مثل A52)
-
-        python {
-            version = "3.12"
-            pip {
-                // مكتبات السيرفر المحلي (نفس requirements.txt بدون gunicorn/pyflakes لأنهم مو لازمين بالجوال)
-                install("flask")
-                install("requests")
-                install("google-genai")
-                install("pypdf")
-                install("Pillow")
-                install("edge-tts")
-                install("gTTS")
-                install("flask-sock")
-            }
-        }
     }
 
     // llama-server (libllama_server.so) لازم ينفك لمجلد المكتبات عشان نقدر نشغّلو
@@ -44,6 +29,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        pip {
+            // مكتبات السيرفر المحلي. google-genai ما بتنبني لأندرويد، وبدالها shim/google/genai
+            install("flask")
+            install("requests")
+            install("pypdf")
+            install("Pillow")
+            install("edge-tts")
+            install("gTTS")
+            install("flask-sock")
+        }
+    }
 }
 
 dependencies {

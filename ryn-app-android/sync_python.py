@@ -29,6 +29,9 @@ def main() -> int:
             os.makedirs(out, exist_ok=True)
             shutil.copyfile(os.path.join(dirpath, f), os.path.join(out, f))
             n += 1
+    # بديل google-genai لأندرويد بس (اتصال مباشر بـ Gemini عبر requests)
+    shutil.copytree(os.path.join(HERE, "shim", "google"), os.path.join(DEST, "google"),
+                    ignore=shutil.ignore_patterns("__pycache__"))
     print("نسخت %d ملف إلى %s" % (n, DEST))
     return 0
 
