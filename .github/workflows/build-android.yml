@@ -23,7 +23,7 @@ jobs:
 
       - name: Run tests
         run: |
-          pip install flask requests pypdf Pillow
+          pip install flask requests pypdf Pillow pyyaml
           python -m unittest tests.test_ryn_code tests.test_ryn_app
 
       - name: Install Android NDK
