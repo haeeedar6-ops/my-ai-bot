@@ -360,11 +360,24 @@ class LocalRuntime:
                 log.warning("ryn_local: %s أكبر من الرام المتاحة؛ تشغيل بوضع التدفّق من القرص (بطيء)", model["id"])
             t_start = time.time()
             cmd = [exe, "-m", model["path"], "-c", str(plan.get("ctx") or model["ctx"]), "--host", "127.0.0.1",
-                   "--port", str(port), "-t", str(threads), "--no-mlock"]
-            kw: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+                   "--port", str(port), "-t", str(threads)]
+            # رسائل llama-server بتنحفظ بمجلد النماذج لنعرف سبب أي فشل
+            try:
+                out: Any = open(os.path.join(models_dir(load_registry()), "llama-log.txt"), "wb")
+            except OSError:
+                out = subprocess.DEVNULL
+            kw: Dict[str, Any] = {"stdout": out, "stderr": subprocess.STDOUT}
             if os.name == "nt":
                 kw["creationflags"] = 0x08000000   # بدون نافذة كونسول
-            self._proc = subprocess.Popen(cmd, **kw)
+            try:
+                self._proc = subprocess.Popen(cmd, **kw)
+            except OSError as e:
+                if out is not subprocess.DEVNULL:
+                    out.write(("launch failed: %s" % e).encode("utf-8"))
+                raise
+            finally:
+                if out is not subprocess.DEVNULL:
+                    out.close()
             self._port, self._loaded = port, model["id"]
             t0 = time.time()
             while time.time() - t0 < wait:
