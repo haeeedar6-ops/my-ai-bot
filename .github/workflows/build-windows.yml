@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"             # بدونها ويندوز بيوقع على النصوص العربية
     steps:
       - uses: actions/checkout@v4
 
