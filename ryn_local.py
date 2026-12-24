@@ -289,6 +289,55 @@ def prewarm(path: str, budget_bytes: int, chunk: int = 8 * 1024 * 1024) -> threa
     return t
 
 
+# لكل نموذج طبعو: SmolLM سريع، Qwen سريع بالبرمجة، DeepSeek بياخد وقتو. (حروف التاريخ تقريبية)
+PROFILES = {
+    "smollm2_17b": {"ctx": 2048, "max_tokens": 320, "history_chars": 1500, "timeout": 240, "temperature": 0.4,
+                    "system": "You are Ryn. Answer directly and very briefly, in the user's language."},
+    "qwen_coder_15b": {"ctx": 4096, "max_tokens": 900, "history_chars": 3500, "timeout": 600, "temperature": 0.2,
+                       "system": "You are Ryn, a coding assistant. Give complete working code in one block, "
+                                 "then at most two short lines of explanation."},
+    "deepseek_coder_67b": {"ctx": 4096, "max_tokens": 2048, "history_chars": 5000, "timeout": 2400, "temperature": 0.1,
+                           "system": "You are Ryn, an expert programmer. Plan carefully, handle edge cases, "
+                                     "and give complete, correct, working code with a short explanation."},
+}
+
+
+def profile(model: Dict[str, Any]) -> Dict[str, Any]:
+    base = {"ctx": int(model.get("ctx") or 4096), "max_tokens": 1024, "history_chars": 4000, "timeout": 600,
+            "temperature": 0.2, "system": "You are Ryn, a helpful assistant. Be concise."}
+    base.update(PROFILES.get(model.get("id", ""), {}))
+    return base
+
+
+def trim_messages(messages: List[Dict[str, str]], limit: int) -> List[Dict[str, str]]:
+    """آخر رسالة دايماً بتضل كاملة، والأقدم بتنضاف طالما في مجال."""
+    kept: List[Dict[str, str]] = []
+    used = 0
+    for m in reversed(messages):
+        used += len(m["content"])
+        if kept and used > limit:
+            break
+        kept.append(m)
+    return kept[::-1]
+
+
+def default_threads() -> int:
+    """النوى السريعة بس: النوى البطيئة بالجوال بتبطّئ التوليد."""
+    n = os.cpu_count() or 4
+    if os.name == "nt":
+        return max(2, n // 2)
+    freqs = []
+    for i in range(n):
+        try:
+            with open("/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq" % i, encoding="ascii") as f:
+                freqs.append(int(f.read()))
+        except (OSError, ValueError):
+            pass
+    if freqs:
+        return max(2, sum(1 for f in freqs if f >= 0.8 * max(freqs)))
+    return max(2, n - 1)
+
+
 class LocalRuntime:
     """نموذج واحد محمّل بكل مرة؛ بيتبدّل لما يتغيّر الطلب."""
 
@@ -298,6 +347,7 @@ class LocalRuntime:
         self._port = 0
         self._loaded = ""
         self._last_used = 0.0
+        self._busy = 0
         self._plan: Dict[str, Any] = {}
         self.stats: Dict[str, Dict[str, Any]] = {}     # لكل نموذج: load_s, tps, mode
         self._reaper: Optional[threading.Thread] = None
@@ -316,7 +366,7 @@ class LocalRuntime:
                     self._reaper = None
                     return
                 lim = self._idle_limit()
-                if lim > 0 and time.time() - self._last_used > lim:
+                if lim > 0 and not self._busy and time.time() - self._last_used > lim:
                     log.info("ryn_local: تفريغ %s بسبب الخمول", self._loaded)
                     self.stop()
                     self._reaper = None
@@ -353,14 +403,14 @@ class LocalRuntime:
             if not model.get("path"):
                 raise RuntimeError("ملف النموذج مو موجود: " + model["file"])
             port = _free_port()
-            threads = int(os.environ.get("RYN_LOCAL_THREADS") or max(2, (os.cpu_count() or 4) - 1))
-            plan = plan_load(model)
+            threads = int(os.environ.get("RYN_LOCAL_THREADS") or default_threads())
+            plan = plan_load(dict(model, ctx=profile(model)["ctx"]))
             self._plan = plan
             if plan["mode"] == "stream":
                 log.warning("ryn_local: %s أكبر من الرام المتاحة؛ تشغيل بوضع التدفّق من القرص (بطيء)", model["id"])
             t_start = time.time()
-            cmd = [exe, "-m", model["path"], "-c", str(plan.get("ctx") or model["ctx"]), "--host", "127.0.0.1",
-                   "--port", str(port), "-t", str(threads)]
+            cmd = [exe, "-m", model["path"], "-c", str(plan.get("ctx") or profile(model)["ctx"]), "--host", "127.0.0.1",
+                   "--port", str(port), "-t", str(threads), "-np", "1"]
             # رسائل llama-server بتنحفظ بمجلد النماذج لنعرف سبب أي فشل
             try:
                 out: Any = open(os.path.join(models_dir(load_registry()), "llama-log.txt"), "wb")
@@ -400,12 +450,22 @@ class LocalRuntime:
             self.stop()
             raise RuntimeError("انتهى وقت تحميل النموذج")
 
-    def chat(self, model: Dict[str, Any], messages: List[Dict[str, str]], max_tokens: int = 1024,
-             timeout: float = 300.0) -> str:
-        port = self.ensure(model)
-        self._last_used = time.time()
-        r = requests.post("http://127.0.0.1:%d/v1/chat/completions" % port, timeout=timeout,
-                          json={"messages": messages, "max_tokens": max_tokens, "temperature": 0.2})
+    def chat(self, model: Dict[str, Any], messages: List[Dict[str, str]], max_tokens: int = 0) -> str:
+        """messages بدون رسالة النظام؛ تعليمات كل نموذج من PROFILES."""
+        pr = profile(model)
+        with self._lock:
+            self._busy += 1
+        try:
+            port = self.ensure(model, wait=float(pr["timeout"]))
+            ctx = int(self._plan.get("ctx") or pr["ctx"])
+            limit = max_tokens or min(pr["max_tokens"], ctx // 2)
+            body = [{"role": "system", "content": pr["system"]}] + trim_messages(messages, pr["history_chars"])
+            r = requests.post("http://127.0.0.1:%d/v1/chat/completions" % port, timeout=pr["timeout"],
+                              json={"messages": body, "max_tokens": limit, "temperature": pr["temperature"]})
+        finally:
+            with self._lock:
+                self._busy -= 1
+                self._last_used = time.time()
         if r.status_code != 200:
             raise RuntimeError("النموذج المحلي رجّع %s" % r.status_code)
         data = r.json()

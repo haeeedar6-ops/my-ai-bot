@@ -346,8 +346,9 @@ class RynCode:
         info = self._local_info(c[0])
         if not info:
             raise RuntimeError("النموذج مو بالسجل")
-        return ryn_local.RUNTIME.chat(info, self._to_messages(contents, self._system(system_extra, True)),
-                                      max_tokens=int(os.environ.get("RYN_LOCAL_MAX_TOKENS", "1024")))
+        # بدون تعليمات الموقع الطويلة: كانت تاخد دقايق قراءة على الجوال
+        return ryn_local.RUNTIME.chat(info, self._to_messages(contents, "")[1:],
+                                      max_tokens=int(os.environ.get("RYN_LOCAL_MAX_TOKENS", "0")))
 
     def _call_gemini(self, model: str, contents, system_extra: str = "", search: bool = False) -> str:
         from google.genai import types
@@ -427,6 +428,11 @@ class RynCode:
         if web or not text_only:
             return gem + local, web   # بحث/ملفات/صور: Gemini أول، والمحلي احتياط
         return local + gem, web
+
+    def local_first(self, text: str, text_only: bool = True) -> bool:
+        """هل أول نموذج رح ينجرّب محلي؟ (ساعتها جواب واحد بدون مراجعات)"""
+        order, _ = self.plan(self.usable_chain(text_only), text, text_only, 0)
+        return bool(order) and order[0][3] == "local"
 
     # ---------- التشغيل ----------
     def ask(self, contents, deep: bool = True, progress=None, text_only: bool = True,

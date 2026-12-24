@@ -1294,6 +1294,8 @@ def run(rc, b, contents, text: str, text_only: bool = True, progress: Optional[C
 
     if os.environ.get("RYN_CODE_ENGINEER", "1") == "0":
         return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
+    if getattr(rc, "local_first", None) and rc.local_first(text, text_only):
+        return rc.ask(contents, deep=True, progress=progress, text_only=text_only)
     ctx_last = context_text(contents) or text   # نص آخر رسالة كما وصل للنموذج (فيو ملفات GitHub إذا انحقنت)
     ctx = all_context(contents) or ctx_last     # كل المحادثة: الملف ممكن يكون بأي رسالة قديمة
     task = classify_task(text, ctx_last, hist_code=bool(history_code_source(contents)))
