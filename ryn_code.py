@@ -28,10 +28,18 @@ _NV = "https://integrate.api.nvidia.com/v1"
 CLOUD_MODELS = (
     ("nv_kimi", "Kimi K3.1 Pro", "NVIDIA", "moonshotai/kimi-k3.1-pro", "NVIDIA_API_KEY", _NV, 1, 300_000),
     ("nv_glm", "GLM 5.3 Flash", "NVIDIA", "z-ai/glm-5.3-flash", "NVIDIA_API_KEY", _NV, 1, 300_000),
+    ("nv_deepseek", "DeepSeek V4.1 Flash", "NVIDIA", "deepseek-ai/deepseek-v4.1-flash", "NVIDIA_API_KEY", _NV, 1, 300_000),
+    ("nv_minimax", "MiniMax M3.1 Flash", "NVIDIA", "minimaxai/minimax-m3.1-flash", "NVIDIA_API_KEY", _NV, 2, 200_000),
     ("groq_oss", "GPT-OSS 120B", "Groq", "openai/gpt-oss-120b", "GROQ_API_KEY", "https://api.groq.com/openai/v1", 2, 20_000),
     ("or_free", "OpenRouter المجاني", "OpenRouter", "openrouter/free", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", 2, 100_000),
 )
 _CLOUD = {m[0]: m for m in CLOUD_MODELS}
+# ترتيب نماذج البرمجة حسب مستوى التفكير
+LEVEL_ORDER = {
+    "low": ("groq_oss", "nv_glm", "nv_deepseek", "nv_minimax", "or_free", "nv_kimi"),
+    "medium": ("nv_deepseek", "nv_glm", "nv_minimax", "nv_kimi", "groq_oss", "or_free"),
+    "high": ("nv_kimi", "nv_deepseek", "nv_glm", "nv_minimax", "groq_oss", "or_free"),
+}
 
 
 def keys_for(name: str) -> List[str]:
@@ -268,7 +276,7 @@ class RynCode:
     def _candidates(self) -> List[tuple]:
         """(المفتاح، الاسم، المزوّد، النوع، المرجع/الملف، الحد، المستوى، الدور). المحلي أول وبعدو Gemini."""
         out: List[tuple] = []
-        for m in (ryn_local.local_models() if os.environ.get("RYN_LOCAL") != "0" else []):
+        for m in (ryn_local.local_models() if os.environ.get("RYN_LOCAL") == "1" else []):
             out.append((m["id"], m["label"], "محلي", "local", m["file"], 0, m["tier"], m["role"]))
         for key, label, ref, lim, tier in GEMINI_MODELS:
             out.append((key, label, "Google Gemini", "gemini", ref, lim, tier, "any"))
@@ -482,7 +490,8 @@ class RynCode:
 
     def plan(self, usable: List[tuple], text: str, text_only: bool, need_chars: int) -> Tuple[List[tuple], bool]:
         """طلبات البرمجة: النماذج القوية أول. غيرها: Gemini/المحلي أول والقوية احتياط."""
-        cloud = sorted((c for c in usable if c[3] == "cloud"), key=lambda c: c[6])
+        rank = LEVEL_ORDER[self.level()]
+        cloud = sorted((c for c in usable if c[3] == "cloud"), key=lambda c: rank.index(c[0]))
         order, web = self._plan_base([c for c in usable if c[3] != "cloud"], text, text_only, need_chars)
         if looks_like_code(text) and not web and text_only:
             return cloud + order, web
@@ -549,7 +558,7 @@ class RynCode:
             self._mark_failure(c, RuntimeError("رد فاضي"))
             tried.append(c[1] + " (رد فاضي)")
         if not order:
-            raise self.b.ProviderError(503, "Ryn code ← ما في نموذج متاح: حط ملفات النماذج بمجلد models أو مفتاح Gemini بالعدادات")
+            raise self.b.ProviderError(503, "Ryn code ← ما في نموذج متاح: حط مفتاح NVIDIA أو Groq أو Gemini")
         raise self.b.ProviderError(503, "Ryn code ← ما في موديل متاح هلق: " + ("، ".join(tried[:6]) or "كلهم انحظروا"))
 
     def _run_mode(self, c) -> str:
