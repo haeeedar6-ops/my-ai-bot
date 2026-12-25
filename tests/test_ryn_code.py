@@ -1,4 +1,6 @@
 """اختبارات Ryn code الجديد: نماذج محلية + Gemini للبحث والاحتياط (بدون شبكة ولا llama-server حقيقي)."""
+import os
+os.environ.setdefault("RYN_LOCAL", "1")  # لاختبار الكود المحلي القديم
 import json
 import os
 import sys
