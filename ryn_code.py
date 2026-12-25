@@ -25,20 +25,33 @@ GEMINI_MODELS: Tuple[Tuple[str, str, str, int, int], ...] = (
 )
 # نماذج برمجة قوية بمفاتيح مجانية: (المعرّف، الاسم، المزوّد، النموذج، اسم المفتاح، الرابط، المستوى، أقصى حجم بالحروف)
 _NV = "https://integrate.api.nvidia.com/v1"
+_OR = "https://openrouter.ai/api/v1"
+_MI = "https://api.mistral.ai/v1"
 CLOUD_MODELS = (
     ("nv_kimi", "Kimi K3.1 Pro", "NVIDIA", "moonshotai/kimi-k3.1-pro", "NVIDIA_API_KEY", _NV, 1, 300_000),
     ("nv_glm", "GLM 5.3 Flash", "NVIDIA", "z-ai/glm-5.3-flash", "NVIDIA_API_KEY", _NV, 1, 300_000),
     ("nv_deepseek", "DeepSeek V4.1 Flash", "NVIDIA", "deepseek-ai/deepseek-v4.1-flash", "NVIDIA_API_KEY", _NV, 1, 300_000),
     ("nv_minimax", "MiniMax M3.1 Flash", "NVIDIA", "minimaxai/minimax-m3.1-flash", "NVIDIA_API_KEY", _NV, 2, 200_000),
+    ("or_glm", "GLM 5.3 (OpenRouter)", "OpenRouter", "?glm-5.3", "OPENROUTER_API_KEY", _OR, 1, 300_000),
+    ("or_nemotron", "Nemotron 3 Ultra 550B", "OpenRouter", "nvidia/nemotron-3-ultra-550b-a55b:free", "OPENROUTER_API_KEY", _OR, 1, 300_000),
+    ("sn_deepseek", "DeepSeek V3.1", "SambaNova", "DeepSeek-V3.1", "SAMBANOVA_API_KEY", "https://api.sambanova.ai/v1", 1, 100_000),
+    ("mi_medium", "Mistral Medium 3.5", "Mistral", "mistral-medium-3-5", "MISTRAL_API_KEY", _MI, 1, 300_000),
+    ("mi_codestral", "Codestral 2508", "Mistral", "codestral-2508", "MISTRAL_API_KEY", _MI, 2, 300_000),
+    ("groq_qwen", "Qwen 3.8 27B", "Groq", "qwen/qwen3.8-27b", "GROQ_API_KEY", "https://api.groq.com/openai/v1", 2, 20_000),
+    ("co_plus", "Command A+", "Cohere", "command-a-plus-05-2026", "COHERE_API_KEY", "https://api.cohere.com/compatibility/v1", 2, 200_000),
+    ("zai_glm", "GLM 4.7 Flash", "Z AI", "glm-4.7-flash", "ZAI_API_KEY", "https://api.z.ai/api/paas/v4", 2, 100_000),
     ("groq_oss", "GPT-OSS 120B", "Groq", "openai/gpt-oss-120b", "GROQ_API_KEY", "https://api.groq.com/openai/v1", 2, 20_000),
     ("or_free", "OpenRouter المجاني", "OpenRouter", "openrouter/free", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", 2, 100_000),
 )
 _CLOUD = {m[0]: m for m in CLOUD_MODELS}
 # ترتيب نماذج البرمجة حسب مستوى التفكير
 LEVEL_ORDER = {
-    "low": ("groq_oss", "nv_glm", "nv_deepseek", "nv_minimax", "or_free", "nv_kimi"),
-    "medium": ("nv_deepseek", "nv_glm", "nv_minimax", "nv_kimi", "groq_oss", "or_free"),
-    "high": ("nv_kimi", "nv_deepseek", "nv_glm", "nv_minimax", "groq_oss", "or_free"),
+    "low": ("groq_oss", "groq_qwen", "mi_codestral", "zai_glm", "nv_glm", "sn_deepseek", "or_free", "mi_medium",
+            "nv_deepseek", "nv_minimax", "co_plus", "or_glm", "or_nemotron", "nv_kimi"),
+    "medium": ("sn_deepseek", "mi_medium", "nv_deepseek", "or_glm", "groq_oss", "nv_glm", "mi_codestral", "groq_qwen",
+               "or_nemotron", "nv_minimax", "co_plus", "nv_kimi", "zai_glm", "or_free"),
+    "high": ("nv_kimi", "or_glm", "or_nemotron", "nv_deepseek", "sn_deepseek", "mi_medium", "nv_glm", "groq_oss",
+             "co_plus", "nv_minimax", "mi_codestral", "groq_qwen", "zai_glm", "or_free"),
 }
 
 
@@ -407,6 +420,11 @@ class RynCode:
         _, label, _, model, env, url, _, _ = _CLOUD[c[0]]
         body = {"model": model, "temperature": 0.2, "max_tokens": 8192 if env != "GROQ_API_KEY" else 4096,
                 "messages": self._to_messages(contents, self._system(system_extra, False))}
+        if model.startswith("?"):      # المعرّف الدقيق من كتالوج OpenRouter المجاني
+            found = [m for m in self.b.free_chat_models() if model[1:] in m and "flash" not in m]
+            if not found:
+                raise self.b.ProviderError(404, label + ": not found")
+            body["model"] = found[0]
         error = self.b.ProviderError(401, label + ": ما في مفتاح")
         for key in keys_for(env):          # إذا مفتاح خلص أو انرفض بنجرّب يلي بعدو
             r = requests.post(url + "/chat/completions", json=body, timeout=240,
