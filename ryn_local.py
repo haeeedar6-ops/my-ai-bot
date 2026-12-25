@@ -294,8 +294,8 @@ PROFILES = {
     "smollm2_17b": {"ctx": 2048, "max_tokens": 320, "history_chars": 1500, "timeout": 240, "temperature": 0.4,
                     "system": "You are Ryn. Answer directly and very briefly, in the user's language."},
     "qwen_coder_15b": {"ctx": 4096, "max_tokens": 900, "history_chars": 3500, "timeout": 600, "temperature": 0.2,
-                       "system": "You are Ryn, a coding assistant. Give complete working code in one block, "
-                                 "then at most two short lines of explanation."},
+                       "system": "You are Ryn, a coding assistant. When asked for code, reply with complete working code. "
+                                 "Otherwise reply naturally in one or two sentences."},
     "deepseek_coder_67b": {"ctx": 4096, "max_tokens": 2048, "history_chars": 5000, "timeout": 2400, "temperature": 0.1,
                            "system": "You are Ryn, an expert programmer. Plan carefully, handle edge cases, "
                                      "and give complete, correct, working code with a short explanation."},

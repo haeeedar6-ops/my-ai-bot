@@ -147,7 +147,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        askStorageAccess()
         startBackend()
     }
 

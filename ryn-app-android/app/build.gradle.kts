@@ -37,6 +37,9 @@ chaquopy {
         pip {
             // مكتبات السيرفر المحلي. google-genai ما بتنبني لأندرويد، وبدالها shim/google/genai
             install("flask")
+            install("beautifulsoup4")
+            install("rich")
+            install("pyyaml")
             install("requests")
             install("pypdf")
             install("Pillow")

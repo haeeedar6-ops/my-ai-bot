@@ -73,7 +73,7 @@ class TestRouting(Base):
         self.assertTrue(ms["sm"]["path"].endswith("Q8_0.gguf"))
 
     def test_chat_goes_to_chat_model(self):
-        ans, note = self.rc.ask(contents("شو عاصمة فرنسا"))
+        ans, note = self.rc.ask(contents("what is the capital of France"))
         self.assertEqual(ans, "local:sm")
 
     def test_code_goes_to_code_model_by_tier(self):
@@ -93,7 +93,7 @@ class TestRouting(Base):
 
     def test_manual_selection_is_first(self):
         self.rc.update_settings(mode="manual", selected="qw")
-        ans, _ = self.rc.ask(contents("شو عاصمة فرنسا"))
+        ans, _ = self.rc.ask(contents("what is the capital of France"))
         self.assertEqual(ans, "local:qw")
 
     def test_manual_still_escalates_when_web_needed(self):

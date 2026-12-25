@@ -8,6 +8,8 @@ import json
 import logging
 import os
 import re
+
+import requests
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -21,6 +23,27 @@ GEMINI_MODELS: Tuple[Tuple[str, str, str, int, int], ...] = (
     ("gemini_38_flash", "Gemini 3.8 Flash", "gemini-3.8-flash", 100, 2),
     ("gemini_4_hydrogen", "Gemini 4 Hydrogen", "gemini-4-hydrogen", 100, 1),
 )
+# نماذج برمجة قوية بمفاتيح مجانية: (المعرّف، الاسم، المزوّد، النموذج، اسم المفتاح، الرابط، المستوى، أقصى حجم بالحروف)
+_NV = "https://integrate.api.nvidia.com/v1"
+CLOUD_MODELS = (
+    ("nv_kimi", "Kimi K3.1 Pro", "NVIDIA", "moonshotai/kimi-k3.1-pro", "NVIDIA_API_KEY", _NV, 1, 300_000),
+    ("nv_glm", "GLM 5.3 Flash", "NVIDIA", "z-ai/glm-5.3-flash", "NVIDIA_API_KEY", _NV, 1, 300_000),
+    ("groq_oss", "GPT-OSS 120B", "Groq", "openai/gpt-oss-120b", "GROQ_API_KEY", "https://api.groq.com/openai/v1", 2, 20_000),
+    ("or_free", "OpenRouter المجاني", "OpenRouter", "openrouter/free", "OPENROUTER_API_KEY", "https://openrouter.ai/api/v1", 2, 100_000),
+)
+_CLOUD = {m[0]: m for m in CLOUD_MODELS}
+
+
+def keys_for(name: str) -> List[str]:
+    """كل المفاتيح يلي اسمها NAME أو NAME_2 أو NAME_أي_شي (بدون تكرار)."""
+    out: List[str] = []
+    for k in sorted(os.environ, key=lambda x: (x != name, x)):
+        v = os.environ.get(k, "").strip()
+        if (k == name or k.startswith(name + "_")) and v and v not in out:
+            out.append(v)
+    return out
+
+
 PAID_ONLY = {"gemini_4_carbon", "gemini_4_argon", "gemini_4_neon"}
 
 # مستويات التفكير بـ Ryn code (بدل اختيار النموذج): المفتاح، الاسم
@@ -245,10 +268,12 @@ class RynCode:
     def _candidates(self) -> List[tuple]:
         """(المفتاح، الاسم، المزوّد، النوع، المرجع/الملف، الحد، المستوى، الدور). المحلي أول وبعدو Gemini."""
         out: List[tuple] = []
-        for m in ryn_local.local_models():
+        for m in (ryn_local.local_models() if os.environ.get("RYN_LOCAL") != "0" else []):
             out.append((m["id"], m["label"], "محلي", "local", m["file"], 0, m["tier"], m["role"]))
         for key, label, ref, lim, tier in GEMINI_MODELS:
             out.append((key, label, "Google Gemini", "gemini", ref, lim, tier, "any"))
+        for key, label, prov, ref, _env, _url, tier, _cap in CLOUD_MODELS:
+            out.append((key, label, prov, "cloud", ref, 0, tier, "code"))
         return out
 
     def _cand(self, key: str) -> Optional[tuple]:
@@ -276,6 +301,8 @@ class RynCode:
     def has_key(self, c) -> bool:
         if c[3] == "local":
             return not self.local_problem(c)
+        if c[3] == "cloud":
+            return bool(keys_for(_CLOUD[c[0]][4]))
         try:
             if c[0] in PAID_ONLY and os.environ.get("RYN_CODE_GEMINI_PAID", "0") != "1":
                 return False
@@ -284,7 +311,7 @@ class RynCode:
             return False
 
     def limit_of(self, c) -> int:
-        if c[3] == "local":
+        if c[3] in ("local", "cloud"):
             return 0
         try:
             return max(1, int(os.environ.get("RYN_CODE_LIMIT_" + c[0].upper(), c[5])))
@@ -300,6 +327,8 @@ class RynCode:
                 pass
         if c[3] == "gemini":
             return GEMINI_CAPACITY_CHARS
+        if c[3] == "cloud":
+            return _CLOUD[c[0]][7]
         info = self._local_info(c[0])
         return max(1000, int((info or {}).get("ctx", 4096)) * 3 - 1500)   # تقدير: ~3 حروف/توكن مع هامش للرد
 
@@ -366,7 +395,25 @@ class RynCode:
             return txt
         raise self.b.ProviderError(502, model + ": رد فاضي")
 
+    def _call_cloud(self, c, contents, system_extra: str) -> str:
+        _, label, _, model, env, url, _, _ = _CLOUD[c[0]]
+        body = {"model": model, "temperature": 0.2, "max_tokens": 8192 if env != "GROQ_API_KEY" else 4096,
+                "messages": self._to_messages(contents, self._system(system_extra, False))}
+        error = self.b.ProviderError(401, label + ": ما في مفتاح")
+        for key in keys_for(env):          # إذا مفتاح خلص أو انرفض بنجرّب يلي بعدو
+            r = requests.post(url + "/chat/completions", json=body, timeout=240,
+                              headers={"Authorization": "Bearer " + key})
+            if r.status_code == 200:
+                text = r.json()["choices"][0]["message"].get("content") or ""
+                return re.sub(r"(?s)<think>.*?</think>", "", text).strip()
+            error = self.b.ProviderError(r.status_code, "%s: %s" % (label, r.text[:200]))
+            if r.status_code not in (401, 403, 429):
+                break
+        raise error
+
     def _call(self, c, contents, system_extra: str = "", search: bool = False) -> str:
+        if c[3] == "cloud":
+            return self._call_cloud(c, contents, system_extra)
         if c[3] == "local":
             return self._call_local(c, contents, system_extra)
         return self._call_gemini(c[4], contents, system_extra, search)
@@ -397,6 +444,8 @@ class RynCode:
                     m["used"] = max(int(m.get("used", 0)), self.limit_of(c))
                 else:
                     m["until"], m["reason"] = now + 90, "cooldown"
+            elif kind == "auth" and c[3] == "cloud":
+                m["until"], m["reason"] = now + 600, "auth"
             elif kind == "auth":
                 for g in GEMINI_MODELS:
                     o = self._m(g[0])
@@ -409,7 +458,7 @@ class RynCode:
         return m["reason"] if m.get("until", 0) > now else ("limit" if kind == "limit" else m["reason"])
 
     # ---------- اختيار الترتيب ----------
-    def plan(self, usable: List[tuple], text: str, text_only: bool, need_chars: int) -> Tuple[List[tuple], bool]:
+    def _plan_base(self, usable: List[tuple], text: str, text_only: bool, need_chars: int) -> Tuple[List[tuple], bool]:
         """بيرجّع (الترتيب النهائي، هل الطلب بدو بحث). المحلي أول، Gemini للحاجة أو كاحتياط."""
         local = [c for c in usable if c[3] == "local"]
         gem = [c for c in usable if c[3] == "gemini"]
@@ -425,9 +474,19 @@ class RynCode:
         else:
             want = "code" if looks_like_code(text) else "chat"
             local.sort(key=lambda c: (0 if c[7] == want else 1, c[6]))
-        if web or not text_only:
+        # النماذج المحلية الصغيرة عربيها ضعيف: الكلام العادي بالعربي لـ Gemini، والمحلي للكود أو بلا إنترنت
+        arabic_talk = bool(re.search("[\u0600-\u06FF]", text)) and not looks_like_code(text)
+        if web or not text_only or arabic_talk:
             return gem + local, web   # بحث/ملفات/صور: Gemini أول، والمحلي احتياط
         return local + gem, web
+
+    def plan(self, usable: List[tuple], text: str, text_only: bool, need_chars: int) -> Tuple[List[tuple], bool]:
+        """طلبات البرمجة: النماذج القوية أول. غيرها: Gemini/المحلي أول والقوية احتياط."""
+        cloud = sorted((c for c in usable if c[3] == "cloud"), key=lambda c: c[6])
+        order, web = self._plan_base([c for c in usable if c[3] != "cloud"], text, text_only, need_chars)
+        if looks_like_code(text) and not web and text_only:
+            return cloud + order, web
+        return order + cloud, web
 
     def local_first(self, text: str, text_only: bool = True) -> bool:
         """هل أول نموذج رح ينجرّب محلي؟ (ساعتها جواب واحد بدون مراجعات)"""
@@ -560,7 +619,7 @@ class RynCode:
                 "models_dir": ryn_local.models_dir(ryn_local.load_registry()),
                 "models": models,
                 "missing_keys": sum(1 for c in cands if not self.has_key(c)),
-                "note": "المحلي بلا حدود. عدّاد Gemini تقديري؛ الحد الحقيقي عند Google.",
+                "note": "الحدود الحقيقية عند كل خدمة.",
             }
 
 

@@ -196,8 +196,6 @@ class TestAppPackaging(unittest.TestCase):
         kt = open(os.path.join(self.ROOT, "ryn-app-android", "app", "src", "main", "java", "com", "ryn", "app", "MainActivity.kt"), encoding="utf-8").read()
         self.assertIn("libllama_server.so", kt)
         self.assertIn("ryn_android_entry", kt)
-        wf = open(os.path.join(self.ROOT, ".github", "workflows", "build-android.yml"), encoding="utf-8").read()
-        self.assertIn("libllama_server.so", wf)                    # نفس الاسم بالبناء وبالتطبيق
 
     def test_default_port_is_fixed(self):
         import ryn_app

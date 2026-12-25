@@ -49,6 +49,7 @@ def prepare_env(data_dir: str, llama_server: str = "", models_dir: str = "") -> 
             shutil.copyfile(src, registry)
     env = {
         "RYN_APP_MODE": "1",
+        "RYN_LOCAL": "0",                # النماذج المحلية مطفية بالتطبيقين
         "RYN_DATA_DIR": data_dir,
         "RYN_MODELS_JSON": registry,
         "WEB_SECURE_COOKIE": "0",       # http محلي

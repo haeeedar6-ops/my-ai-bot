@@ -5,11 +5,13 @@
 """
 import json
 import os
+import re
 from typing import Dict, List
 
 # (اسم المتغير، الاسم المعروض). مفتاح Gemini الرئيسي له خانتو الخاصة بالعدادات.
 KEY_FIELDS = (
     ("GROQ_API_KEY", "Groq"),
+    ("NVIDIA_API_KEY", "NVIDIA"),
     ("OPENROUTER_API_KEY", "OpenRouter"),
     ("CODESTRAL_API_KEY", "Codestral"),
     ("HF_TOKEN", "Hugging Face"),
@@ -21,7 +23,14 @@ KEY_FIELDS = (
     ("OPENAI_API_KEY", "OpenAI"),
     ("OLLAMA_API_KEY", "Ollama"),
 )
-_ALLOWED = {k for k, _ in KEY_FIELDS}
+_NAME = re.compile(r"^[A-Z][A-Z0-9_]{1,63}$")
+# أسماء بتغيّر سلوك النظام أو الأمان: ممنوعة
+_DENY_PREFIX = ("PYTHON", "LD_", "RYN_", "WEB_", "FLASK", "ANDROID", "PATH", "HOME", "TMP", "TEMP",
+                "SHELL", "COMSPEC", "SYSTEM", "WINDIR", "HTTP_", "HTTPS_", "ALL_PROXY", "NO_PROXY", "SSL_", "REQUESTS_")
+
+
+def allowed(name: str) -> bool:
+    return bool(_NAME.match(name)) and not name.startswith(_DENY_PREFIX)
 
 
 def _path() -> str:
@@ -33,7 +42,7 @@ def _read() -> Dict[str, str]:
     try:
         with open(_path(), "r", encoding="utf-8") as f:
             d = json.load(f)
-        return {k: str(v) for k, v in d.items() if k in _ALLOWED and str(v).strip()}
+        return {k: str(v) for k, v in d.items() if allowed(k) and str(v).strip()}
     except Exception:
         return {}
 
@@ -65,8 +74,9 @@ def apply() -> int:
 
 
 def set_key(name: str, value: str) -> bool:
-    """بيحفظ (أو بيمسح إذا القيمة فاضية) مفتاح من القائمة المسموحة، وبيركّبو فوراً."""
-    if name not in _ALLOWED:
+    """بيحفظ (أو بيمسح إذا القيمة فاضية) مفتاح بأي اسم مسموح، وبيركّبو فوراً."""
+    name = str(name or "").strip().upper()
+    if not allowed(name):
         return False
     saved = _read()
     v = clean(value)
@@ -84,7 +94,8 @@ def status() -> List[Dict[str, object]]:
     """حالة كل مفتاح للعرض بدون القيمة الكاملة أبداً."""
     saved = _read()
     out = []
-    for k, label in KEY_FIELDS:
+    known = {k for k, _ in KEY_FIELDS}
+    for k, label in KEY_FIELDS + tuple((k, k) for k in sorted(saved) if k not in known):
         v = saved.get(k) or os.environ.get(k, "").strip()
         masked = ("…" + v[-4:]) if len(v) > 8 else ("•" * len(v))
         out.append({"env": k, "label": label, "set": bool(v), "masked": masked if v else "",
