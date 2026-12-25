@@ -26,30 +26,6 @@ jobs:
           pip install flask requests pypdf Pillow pyyaml
           python -m unittest tests.test_ryn_code tests.test_ryn_app
 
-      - name: Install Android NDK
-        uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: r26d
-
-      - name: Build llama-server for Android (arm64)
-        run: |
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp llama.cpp
-          cd llama.cpp
-          cmake -B build-android \
-            -DCMAKE_TOOLCHAIN_FILE=${{ steps.ndk.outputs.ndk-path }}/build/cmake/android.toolchain.cmake \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF -DGGML_NATIVE=OFF \
-            -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod \
-            -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON \
-            -DBUILD_SHARED_LIBS=OFF
-          cmake --build build-android --config Release --target llama-server -j"$(nproc)"
-          mkdir -p ../ryn-app-android/app/src/main/jniLibs/arm64-v8a
-          # اسم lib*.so عشان أندرويد يفكّو لمجلد المكتبات ونقدر نشغّلو
-          cp build-android/bin/llama-server ../ryn-app-android/app/src/main/jniLibs/arm64-v8a/libllama_server.so
-          ls -la ../ryn-app-android/app/src/main/jniLibs/arm64-v8a
-
       - name: Copy Ryn code into the app
         run: python ryn-app-android/sync_python.py
 
