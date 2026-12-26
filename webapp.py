@@ -38,6 +38,7 @@ except Exception as _e:  # اختياري: الموقع بيشتغل بدونه�
 from ryn_engineer import run as engineer_run  # محرّك الهندسة (بروتوكولات + فحص آلي + إصلاح ذاتي) لوضع Ryn code
 import ryn_keys
 import ryn_runner
+import ryn_control
 import ryn_verify
 import ryn_local
 from ryn_code import get_ryn_code, skills_catalog, build_skills_prompt  # وضع Ryn code: نماذج محلية على جهازك + Gemini للبحث
@@ -3264,7 +3265,7 @@ async function rcSettings(){
   let h='<div class="rc-set"><label>🔑 مفتاح Gemini (للبحث)</label><input id="rcKey" type="password" autocomplete="off" placeholder="'+(s.gemini_key_set?(rynFull('محفوظ')+' '+esc(s.gemini_key_masked||'')+' — '+rynFull('اكتب مفتاح جديد لتغييره')):rynFull('الصق المفتاح هون'))+'"><button class="rc-btn" data-rc="savekey" type="button">حفظ المفتاح</button>'+
     (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات النظام (Environment).</small>':'')+'</div>';
   if(d.keys_editable){
-    h+='<div class="rc-set"><a class="rc-btn" href="/terminal">🖥️ الترمنال</a></div>';
+    h+='<div class="rc-set"><a class="rc-btn" href="/terminal">🖥️ الترمنال</a> <a class="rc-btn" href="/control">🕹️ تحكم بالكمبيوتر</a></div>';
     h+='<div class="rc-set"><label>🔑 المفاتيح</label>'+(d.keys||[]).filter(k=>k.set).map(k=>'<div class="rc-key"><div class="kh"><b>'+esc(k.env)+'</b><small>'+esc(k.masked)+'</small></div><div class="kr"><button class="rc-btn sm" data-rc="clrk" data-env="'+esc(k.env)+'" type="button">مسح</button></div></div>').join('')+
       '<input id="rcKName" list="rcKNames" autocomplete="off" placeholder="'+rynFull('اسم المفتاح')+'"><datalist id="rcKNames">'+(d.keys||[]).map(k=>'<option value="'+esc(k.env)+'">').join('')+'</datalist><input id="rcKVal" type="password" autocomplete="off" placeholder="'+rynFull('الصق المفتاح هون')+'"><button class="rc-btn" data-rc="addk" type="button">إضافة</button><textarea id="rcBulk" rows="4" dir="ltr" placeholder="GROQ_API_KEY=...&#10;GROQ_API_KEY_2=...&#10;NVIDIA_API_KEY=..."></textarea><button class="rc-btn" data-rc="bulk" type="button">إضافة الكل</button></div>';
   }
@@ -6596,6 +6597,26 @@ def register(app, b):
         except Exception as e:  # noqa: BLE001
             return jsonify(error=str(e)[:300]), 502
         return jsonify(code=code, note=note)
+
+    # ---------- التحكم بالكمبيوتر (تطبيق ويندوز بس) ----------
+    @app.get("/control")
+    def control_page():
+        if not app_only() or not ryn_control.available():
+            return "التحكم بالكمبيوتر متوفر بتطبيق ويندوز بس", 404
+        return ryn_control.PAGE
+
+    @app.post("/api/control/step")
+    def control_step():
+        bad = guard()
+        local = request.host.split(":")[0] in ("127.0.0.1", "localhost") and request.is_json
+        if bad or not (app_only() and local and ryn_control.available()):
+            return bad or (jsonify(error="غير متاح"), 404)
+        try:
+            return jsonify(ryn_control.step(b, request.get_json(silent=True) or {}))
+        except KeyError:
+            return jsonify(error="الخطوة انتهت، ابدأ من جديد"), 409
+        except Exception as e:  # noqa: BLE001
+            return jsonify(error=str(e)[:300]), 502
 
     @app.get("/api/model-quotas")
     def api_model_quotas():
