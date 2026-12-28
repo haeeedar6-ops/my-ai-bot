@@ -6,6 +6,7 @@ import ryn_control as c
 
 def bot(reply):
     b = mock.MagicMock()
+    b.client = None
     b.ask_gemini.return_value = reply
     return b
 
