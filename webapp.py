@@ -1194,6 +1194,7 @@ footer.typing .cmp .vcbtn{display:none}
     <div class="prows">
       <button type="button" class="prow" id="rowImg" data-act="mkimg" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg><span class="pt"><b>إنشاء الصور</b><small>رسم وتعديل الصور</small></span></button>
       <button type="button" class="prow" data-act="ultra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4"/><circle cx="12" cy="3.5" r="1"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg><span class="pt"><b>RYN Ultra</b><small>فريق الذكاء الاصطناعي</small></span></button>
+      <button type="button" class="prow" data-act="control">🕹️ تحكم بالكمبيوتر</button>
       <button type="button" class="prow" data-act="classic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><line x1="12" y1="18" x2="12" y2="22"/></svg><span class="pt"><b>محادثة صوتية كلاسيكية</b><small>أسمعك وأجاوبك بصوت Ryn</small></span></button>
     </div>
     <input type="file" id="imgFile" hidden accept="image/*" multiple>
@@ -3027,6 +3028,7 @@ $('#plusSheet').addEventListener('click',e=>{
     const a=row.dataset.act;closePlus();
     if(a==='mkimg')setModel('img:flux');
     else if(a==='ultra')window.location.href='/ultra';
+    else if(a==='control')fetch('/api/control/open',{method:'POST',headers:{'X-Requested-With':'astra'}}).then(r=>r.json()).then(d=>{if(d.error)alert(d.error)}).catch(e=>alert(e));
     else if(a==='classic')startLiveVoiceChat('classic');
     return;
   }
@@ -6604,6 +6606,19 @@ def register(app, b):
         if not app_only() or not ryn_control.available():
             return "التحكم بالكمبيوتر متوفر بتطبيق ويندوز بس", 404
         return ryn_control.PAGE
+
+    @app.post("/api/control/open")
+    def control_open():
+        bad = guard()
+        if bad:
+            return bad
+        if not (app_only() and ryn_control.available()):
+            return jsonify(error="التحكم بالكمبيوتر متوفر بتطبيق ويندوز بس"), 404
+        try:
+            ryn_control.open_window(request.host_url)
+        except Exception as e:  # noqa: BLE001
+            return jsonify(error=str(e)[:300]), 502
+        return jsonify(ok=True)
 
     @app.post("/api/control/step")
     def control_step():
