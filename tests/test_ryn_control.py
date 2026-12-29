@@ -30,6 +30,13 @@ class ControlTest(unittest.TestCase):
             c.step(bot('{"actions":[{"do":"done"}]}'), {"next": out["id"], "ok": True})
             self.assertEqual(ex.call_count, 2)
 
+    def test_open_known_app_needs_no_model(self):
+        b = bot("")
+        with mock.patch.object(c, "_release_focus"), mock.patch.object(c, "execute") as ex:
+            self.assertTrue(c.step(b, {"task": "افتح المفكرة"})["done"])
+        ex.assert_called_once_with({"do": "open", "app": "notepad"})
+        b.ask_gemini.assert_not_called()
+
     def test_page_sends_guard_header(self):
         self.assertIn("'X-Requested-With':'astra'", c.PAGE)
 
