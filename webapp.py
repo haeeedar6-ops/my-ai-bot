@@ -3267,7 +3267,7 @@ async function rcSettings(){
   let h='<div class="rc-set"><label>🔑 مفتاح Gemini (للبحث)</label><input id="rcKey" type="password" autocomplete="off" placeholder="'+(s.gemini_key_set?(rynFull('محفوظ')+' '+esc(s.gemini_key_masked||'')+' — '+rynFull('اكتب مفتاح جديد لتغييره')):rynFull('الصق المفتاح هون'))+'"><button class="rc-btn" data-rc="savekey" type="button">حفظ المفتاح</button>'+
     (s.gemini_key_source==='env'?'<small>المفتاح الحالي جاي من إعدادات النظام (Environment).</small>':'')+'</div>';
   if(d.keys_editable){
-    h+='<div class="rc-set"><a class="rc-btn" href="/terminal">🖥️ الترمنال</a> <a class="rc-btn" href="/control">🕹️ تحكم بالكمبيوتر</a></div>';
+    h+='<div class="rc-set"><a class="rc-btn" href="/terminal">🖥️ الترمنال</a></div>';
     h+='<div class="rc-set"><label>🔑 المفاتيح</label>'+(d.keys||[]).filter(k=>k.set).map(k=>'<div class="rc-key"><div class="kh"><b>'+esc(k.env)+'</b><small>'+esc(k.masked)+'</small></div><div class="kr"><button class="rc-btn sm" data-rc="clrk" data-env="'+esc(k.env)+'" type="button">مسح</button></div></div>').join('')+
       '<input id="rcKName" list="rcKNames" autocomplete="off" placeholder="'+rynFull('اسم المفتاح')+'"><datalist id="rcKNames">'+(d.keys||[]).map(k=>'<option value="'+esc(k.env)+'">').join('')+'</datalist><input id="rcKVal" type="password" autocomplete="off" placeholder="'+rynFull('الصق المفتاح هون')+'"><button class="rc-btn" data-rc="addk" type="button">إضافة</button><textarea id="rcBulk" rows="4" dir="ltr" placeholder="GROQ_API_KEY=...&#10;GROQ_API_KEY_2=...&#10;NVIDIA_API_KEY=..."></textarea><button class="rc-btn" data-rc="bulk" type="button">إضافة الكل</button></div>';
   }
@@ -5601,7 +5601,10 @@ def register(app, b):
     # ---------- صفحات ثابتة ----------
     @app.get("/")
     def web_index():
-        return Response(INDEX_HTML.replace("__APP_NAME__", APP_NAME).replace("__RYN_MEMORY_JS__", _load_memory_js()).replace("__RYN_DUPLEX_JS__", _load_duplex_js()).replace("__RYN_LIVE_JS__", _load_live_js()), mimetype="text/html")
+        html = INDEX_HTML.replace("__APP_NAME__", APP_NAME).replace("__RYN_MEMORY_JS__", _load_memory_js()).replace("__RYN_DUPLEX_JS__", _load_duplex_js()).replace("__RYN_LIVE_JS__", _load_live_js())
+        if not (app_only() and ryn_control.available()):     # زر التحكم لتطبيق ويندوز بس
+            html = re.sub(r'\s*<button type="button" class="prow" data-act="control">.*?</button>', "", html, flags=re.S)
+        return Response(html, mimetype="text/html")
 
     @app.get("/manifest.webmanifest")
     def web_manifest():
